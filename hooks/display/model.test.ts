@@ -9,6 +9,7 @@ import {
   newestPlan,
   parseDisplay,
   parseLedgerDone,
+  planLayout,
   parseTasks,
   pickGlyphs,
   removeRow,
@@ -137,4 +138,35 @@ test('isAsciiEnv: block glyphs only where they are likely to draw', async () => 
   expect(isAsciiEnv({ surface: 'terminal', term: 'vscode' })).toBe(false)
   expect(isAsciiEnv({ surface: 'terminal', lang: 'en_US.UTF-8' })).toBe(false)
   expect(isAsciiEnv({ surface: 'terminal' })).toBe(true)
+})
+
+const L = (maxRows: number, agents: number, hasProg = true, columns = 100) =>
+  planLayout({ maxRows, columns, hasProg, agents })
+
+test('planLayout: roomy and wide draws the full box with every agent row', async () => {
+  expect(L(12, 1)).toEqual({ mode: 'box', rows: 1, more: false })
+  expect(L(12, 6)).toEqual({ mode: 'box', rows: 4, more: true })
+})
+
+test('planLayout: a short window keeps the box and an agent row before anything else goes', async () => {
+  expect(L(6, 1)).toEqual({ mode: 'box', rows: 1, more: false })
+  expect(L(5, 1)).toEqual({ mode: 'box', rows: 1, more: false })
+  expect(L(4, 1)).toEqual({ mode: 'plain', rows: 1, more: false })
+})
+
+test('planLayout: drops the border, then rows, before going one-line', async () => {
+  expect(L(5, 3)).toEqual({ mode: 'plain', rows: 3, more: false })
+  expect(L(5, 6)).toEqual({ mode: 'plain', rows: 2, more: true })
+  expect(L(2, 1)).toEqual({ mode: 'compact', rows: 0, more: false })
+  expect(L(1, 0)).toEqual({ mode: 'compact', rows: 0, more: false })
+})
+
+test('planLayout: only a narrow window forces the one-line form while height allows more', async () => {
+  expect(L(40, 2, true, 40).mode).toBe('compact')
+  expect(L(40, 2, true, 60).mode).toBe('box')
+})
+
+test('planLayout: without a plan only agent rows are drawn', async () => {
+  expect(L(4, 2, false)).toEqual({ mode: 'box', rows: 2, more: false })
+  expect(L(3, 0, true)).toEqual({ mode: 'plain', rows: 0, more: false })
 })

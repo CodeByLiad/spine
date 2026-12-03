@@ -10,14 +10,13 @@ import {
   newestPlan,
   parseDisplay,
   pickGlyphs,
+  planLayout,
   removeRow,
-  visibleRows,
 } from './model'
 
 const PLANS_DIR = 'docs/spine/plans'
 const LEDGER = '.spine/progress.md'
 const DISPLAY = '.spine/display.md'
-const MAX_AGENT_ROWS = 4
 const TICK_MS = 20000
 const WATCHED_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'Bash'])
 const WATCHED_PATH = /(^|[\\/])(docs[\\/]spine[\\/]plans[\\/]|\.spine[\\/](progress|display)\.md$)/
@@ -155,10 +154,11 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const g = pickGlyphs(isAsciiEnv({ surface: e.surface, ...own.env }))
     const now = await $.clock.now()
-    const { shown, more } = visibleRows(agents, MAX_AGENT_ROWS)
-    const isCompact = e.props.maxRows < 7 || e.props.bodyColumns < 60
+    const layout = planLayout({ maxRows: e.props.maxRows, columns: e.props.bodyColumns, hasProg: prog !== null, agents: agents.length })
+    const shown = agents.slice(0, layout.rows)
+    const more = layout.more ? agents.length - shown.length : 0
 
-    if (isCompact) {
+    if (layout.mode === 'compact') {
       const parts: string[] = []
       if (prog) parts.push(`${prog.done}/${prog.total} ${prog.percent}%`, prog.active ? `T${prog.active.n}` : `${g.done} done`)
       if (agents.length > 0) parts.push(`${g.run} ${agents.length} agent${agents.length === 1 ? '' : 's'}`)
@@ -176,7 +176,10 @@ export const register: Register = on => {
     const rest = cut < 0 ? '' : barText.slice(cut)
 
     return (
-      <Box flexDirection="column" borderStyle="round" borderColor="suggestion" paddingX={1}>
+      <Box
+        flexDirection="column"
+        {...(layout.mode === 'box' ? { borderStyle: 'round', borderColor: 'suggestion', paddingX: 1 } : {})}
+      >
         {prog ? (
           <Box key="bar">
             <Text bold color="suggestion">{'PROGRESS '}</Text>

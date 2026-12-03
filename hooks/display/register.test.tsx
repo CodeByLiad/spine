@@ -49,6 +49,20 @@ test('more than four agents collapse into +N more', async ($, on) => {
   await ui.unmount()
 })
 
+test('a short but wide window still draws the agent row with type and elapsed time', async ($, on) => {
+  beneath(on)
+  on('agent.spawn', () => ({ model: 'm', agentId: 'only' }))
+  await spawnMany($ as never, 1)
+  for (const maxRows of [6, 4]) {
+    const props = { ...(PROPS as object), maxRows } as never
+    const ui = await $.ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props })
+    expect(await ui.find({ type: 'Text', text: /spine-implementer/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /\ds/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /1 agent/ })).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
 test('narrow window draws the one-line form', async ($, on) => {
   beneath(on)
   on('agent.spawn', () => ({ model: 'm', agentId: 'only' }))

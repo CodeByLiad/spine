@@ -129,3 +129,29 @@ export function isAsciiEnv(env: EnvHints): boolean {
   if (env.wt || env.term) return false
   return !/utf-?8/i.test(env.lang ?? '')
 }
+
+export type Layout = { mode: 'box' | 'plain' | 'compact'; rows: number; more: boolean }
+
+const MAX_AGENT_ROWS = 4
+const MIN_COLUMNS = 60
+
+// Rows left for agents once `used` rows are spent; null when even one row plus its "+N more" cannot fit.
+function fitAgents(avail: number, agents: number): { rows: number; more: boolean } | null {
+  const want = agents <= MAX_AGENT_ROWS ? agents : MAX_AGENT_ROWS + 1
+  if (want <= avail) return { rows: Math.min(agents, MAX_AGENT_ROWS), more: agents > MAX_AGENT_ROWS }
+  if (avail >= 2) return { rows: avail - 1, more: true }
+  return null
+}
+
+// Height sheds in order: agent rows, then the border, and only then the one-line form.
+// Width alone forces the one-line form while the window is wide enough for more.
+export function planLayout(input: { maxRows: number; columns: number; hasProg: boolean; agents: number }): Layout {
+  const compact: Layout = { mode: 'compact', rows: 0, more: false }
+  if (input.columns < MIN_COLUMNS) return compact
+  const base = input.hasProg ? 2 : 0
+  for (const [mode, border] of [['box', 2], ['plain', 0]] as const) {
+    const fit = fitAgents(input.maxRows - border - base, input.agents)
+    if (fit) return { mode, ...fit }
+  }
+  return compact
+}
