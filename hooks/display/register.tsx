@@ -17,7 +17,7 @@ import {
 const PLANS_DIR = 'docs/spine/plans'
 const LEDGER = '.spine/progress.md'
 const DISPLAY = '.spine/display.md'
-const TICK_MS = 20000
+const TICK_MS = 5000
 const WATCHED_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'Bash'])
 const WATCHED_PATH = /(^|[\\/])(docs[\\/]spine[\\/]plans[\\/]|\.spine[\\/](progress|display)\.md$)/
 

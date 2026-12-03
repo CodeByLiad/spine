@@ -142,7 +142,7 @@ when there is nothing to show, and collapses to one line in a narrow window.
 - The band refreshes on events (prompt submit, turn end, a finished Write/Edit/Bash), not by
   polling. The controller writes the ledger during its turn, so the band can be one step
   behind until the next event.
-- The only timer is one 20 s redraw, alive only while a subagent row is showing.
+- The only timer is one 5 s redraw, alive only while a subagent row is showing.
 - Plan and ledger are read relative to the folder Claude started in.
 
 **Turning it off:** create `.spine/display.md` and add `progress: off`. (Not `.spine/config.md`,
