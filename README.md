@@ -116,6 +116,48 @@ dispatched fresh, fed only what it needs as files, never inheriting session hist
 Each name matches the exact wording in that gate's own deny message — if you got blocked,
 this table tells you what you saw.
 
+## Display (live progress band)
+
+A read-only band above the prompt. It observes Spine and changes none of it: no skill, gate,
+workflow or ledger format is touched. It lives in `hooks/display/` and loads through the
+`modules` entry in `hooks/hooks.json`.
+
+**It shows** an overall bar with done/total and percent, the active task, and one row per
+running subagent (agent type and elapsed time, at most 4 rows, then `+N more`). It is hidden
+when there is nothing to show, and collapses to one line in a narrow window.
+
+**Where the numbers come from** (it adds no data of its own):
+- Plan: the file with the newest date in its name under `docs/spine/plans/`. Total is the
+  number of `### Task N:` headings.
+- Done: ledger lines in `.spine/progress.md`, in either format (`Task N: complete (...)` or
+  `[id] DONE ...`), whose task number exists in that plan. The active task is the lowest
+  number not yet done.
+- Subagent rows: added when a subagent starts, removed when that subagent's own turn ends.
+  Background subagents keep their row until they finish.
+- There is no "blocked" count. Spine records no blocked state.
+
+**Known limits**
+- The ledger has no plan identifier. A task number left over from an earlier plan can count as
+  done in the current one.
+- The band refreshes on events (prompt submit, turn end, a finished Write/Edit/Bash), not by
+  polling. The controller writes the ledger during its turn, so the band can be one step
+  behind until the next event.
+- The only timer is one 20 s redraw, alive only while a subagent row is showing.
+- Plan and ledger are read relative to the folder Claude started in.
+
+**Turning it off:** create `.spine/display.md` and add `progress: off`. (Not `.spine/config.md`,
+which the Assert Gate hashes.) There is no slash command to show or hide it.
+
+**Where it runs**
+- Mods draw in the CLI and the desktop app, not in `claude -p`. They load only in trusted
+  folders. A mod runs with your permissions.
+- Block characters fall back to `# - >` automatically where they may not draw (a plain legacy
+  console with no UTF-8 locale and no Windows Terminal or `TERM_PROGRAM`).
+- Colours follow your theme, and every state also has a glyph or text marker.
+- Tested on Claude Code 2.1.302: the mod loads next to Spine's gates and start-up hook, and
+  `claude plugin test` passes. Older versions are untested, and so is what they do with the
+  `modules` entry.
+
 ## Philosophy
 
 - **AI drafts, humans decide** — and the human must be capable of verifying, not just
