@@ -7,11 +7,10 @@ import {
   bar,
   computeProgress,
   formatElapsed,
-  isAsciiEnv,
+  glyphsFor,
   newestPlan,
   parseBarMode,
   parseDisplay,
-  pickGlyphs,
   planLayout,
   removeRow,
 } from './model'
@@ -38,23 +37,6 @@ const own = {
   isBusy: false,
   isAgain: false,
   timer: null as { cancel: () => void } | null,
-  env: null as { wt?: string; term?: string; lang?: string } | null,
-}
-
-// Read once, on first need: a session that never fired session.start (resume, late mod load) still gets the real env.
-async function loadEnv($: Dollar) {
-  if (own.env !== null) return own.env
-  try {
-    own.env = {
-      wt: await $.env.get('WT_SESSION'),
-      term: await $.env.get('TERM_PROGRAM'),
-      lang: (await $.env.get('LC_ALL')) ?? (await $.env.get('LANG')),
-    }
-    return own.env
-  } catch {
-    // env unreadable: draw for now with no hints and try again next render
-    return {}
-  }
 }
 
 // Re-read the plan, ledger and display files only when their size or mtime moved.
@@ -122,7 +104,8 @@ async function reconcile($: Dollar) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await loadEnv($)
+    // TEMPORARY probe (drop in the next commit): why WT_SESSION detection never worked.
+    $.ui.log(`spine probe: WT_SESSION=${JSON.stringify(await $.env.get('WT_SESSION').catch(() => 'THREW'))}`)
     await refresh($)
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -168,7 +151,7 @@ export const register: Register = on => {
     if (prog === null && agents.length === 0) return next(e)
 
     const { Box, Text } = $.ui.resolve(e)
-    const g = pickGlyphs(isAsciiEnv({ surface: e.surface, ...(await loadEnv($)) }, (await read($, barMode)) as BarMode))
+    const g = glyphsFor((await read($, barMode)) as BarMode)
     const now = await $.clock.now()
     const layout = planLayout({ maxRows: e.props.maxRows, columns: e.props.bodyColumns, hasProg: prog !== null, agents: agents.length })
     const shown = agents.slice(0, layout.rows)

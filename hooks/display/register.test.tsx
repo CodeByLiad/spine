@@ -39,6 +39,15 @@ test('band draws one row per running subagent on terminal and desktop', async ($
   }
 })
 
+test('auto bar mode draws block glyphs on a terminal with no environment hints', async ($, on) => {
+  beneath(on)
+  on('agent.spawn', () => ({ model: 'm', agentId: 'agent-0' }))
+  await spawnMany($ as never, 1)
+  const ui = await $.ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
+  expect(await ui.find({ type: 'Text', text: /●/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('more than four agents collapse into +N more', async ($, on) => {
   beneath(on)
   let n = 0

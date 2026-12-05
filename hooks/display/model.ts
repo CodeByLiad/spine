@@ -135,15 +135,9 @@ export function parseBarMode(text: string): BarMode {
   return mode
 }
 
-export type EnvHints ={ surface: string; wt?: string; term?: string; lang?: string }
-
-// Block glyphs draw in the desktop app, VS Code, Windows Terminal (WT_SESSION) and any UTF-8 locale;
-// a bare legacy console gets the ASCII set. An explicit `bar:` mode overrides all of it.
-export function isAsciiEnv(env: EnvHints, mode: BarMode = 'auto'): boolean {
-  if (mode !== 'auto') return mode === 'ascii'
-  if (env.surface !== 'terminal') return false
-  if (env.wt || env.term) return false
-  return !/utf-?8/i.test(env.lang ?? '')
+// `auto` and `blocks` both draw █ ░; only an explicit `bar: ascii` gets the # - set.
+export function glyphsFor(mode: BarMode): Glyphs {
+  return pickGlyphs(mode === 'ascii')
 }
 
 export type Layout = { mode: 'box' | 'plain' | 'compact'; rows: number; more: boolean }
