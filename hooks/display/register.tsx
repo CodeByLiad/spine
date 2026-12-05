@@ -104,8 +104,6 @@ async function reconcile($: Dollar) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    // TEMPORARY probe (drop in the next commit): why WT_SESSION detection never worked.
-    $.ui.log(`spine probe: WT_SESSION=${JSON.stringify(await $.env.get('WT_SESSION').catch(() => 'THREW'))}`)
     await refresh($)
     return next(e)
   }).catch(($, e, next) => next(e))

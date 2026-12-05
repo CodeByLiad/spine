@@ -153,6 +153,8 @@ which the Assert Gate hashes.) There is no slash command to show or hide it.
   folders. A mod runs with your permissions.
 - The bar uses block characters (`█ ░`) on every surface. For a console that cannot draw them, set
   `bar: ascii` in `.spine/display.md` (`# - >`). Values: `auto | blocks | ascii`; `auto` is blocks.
+  A mod cannot detect the terminal: `$.env.get("WT_SESSION")` returns `undefined` even in Windows
+  Terminal, so there is no automatic fallback.
 - Colours follow your theme, and every state also has a glyph or text marker.
 - Tested on Claude Code 2.1.302: the mod loads next to Spine's gates and start-up hook, and
   `claude plugin test` passes. Older versions are untested, and so is what they do with the
