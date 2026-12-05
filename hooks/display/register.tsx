@@ -2,12 +2,14 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import {
+  type BarMode,
   addRow,
   bar,
   computeProgress,
   formatElapsed,
   isAsciiEnv,
   newestPlan,
+  parseBarMode,
   parseDisplay,
   pickGlyphs,
   planLayout,
@@ -25,6 +27,7 @@ const progress = atom({ plugin: 'spine', key: 'progress' } as const, null)
 const planName = atom({ plugin: 'spine', key: 'planName' } as const, null)
 const rows = atom({ plugin: 'spine', key: 'rows' } as const, [])
 const sections = atom({ plugin: 'spine', key: 'sections' } as const, { progress: true, economy: true, monitor: true })
+const barMode = atom({ plugin: 'spine', key: 'barMode' } as const, 'auto')
 const tick = atom({ plugin: 'spine', key: 'tick' } as const, 0)
 
 type Dollar = EngineInterface
@@ -35,7 +38,23 @@ const own = {
   isBusy: false,
   isAgain: false,
   timer: null as { cancel: () => void } | null,
-  env: {} as { wt?: string; term?: string; lang?: string },
+  env: null as { wt?: string; term?: string; lang?: string } | null,
+}
+
+// Read once, on first need: a session that never fired session.start (resume, late mod load) still gets the real env.
+async function loadEnv($: Dollar) {
+  if (own.env !== null) return own.env
+  try {
+    own.env = {
+      wt: await $.env.get('WT_SESSION'),
+      term: await $.env.get('TERM_PROGRAM'),
+      lang: (await $.env.get('LC_ALL')) ?? (await $.env.get('LANG')),
+    }
+    return own.env
+  } catch {
+    // env unreadable: draw for now with no hints and try again next render
+    return {}
+  }
 }
 
 // Re-read the plan, ledger and display files only when their size or mtime moved.
@@ -57,6 +76,7 @@ async function refreshOnce($: Dollar) {
   await update($, progress, () => computeProgress(planText, ledgerText))
   await update($, planName, () => name)
   await update($, sections, () => parseDisplay(displayText))
+  await update($, barMode, () => parseBarMode(displayText))
 }
 
 // One refresh at a time; an event that arrives mid-refresh asks for one more pass.
@@ -102,11 +122,7 @@ async function reconcile($: Dollar) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    own.env = {
-      wt: await $.env.get('WT_SESSION'),
-      term: await $.env.get('TERM_PROGRAM'),
-      lang: (await $.env.get('LC_ALL')) ?? (await $.env.get('LANG')),
-    }
+    await loadEnv($)
     await refresh($)
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -152,7 +168,7 @@ export const register: Register = on => {
     if (prog === null && agents.length === 0) return next(e)
 
     const { Box, Text } = $.ui.resolve(e)
-    const g = pickGlyphs(isAsciiEnv({ surface: e.surface, ...own.env }))
+    const g = pickGlyphs(isAsciiEnv({ surface: e.surface, ...(await loadEnv($)) }, (await read($, barMode)) as BarMode))
     const now = await $.clock.now()
     const layout = planLayout({ maxRows: e.props.maxRows, columns: e.props.bodyColumns, hasProg: prog !== null, agents: agents.length })
     const shown = agents.slice(0, layout.rows)

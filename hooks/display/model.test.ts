@@ -7,6 +7,7 @@ import {
   formatElapsed,
   isAsciiEnv,
   newestPlan,
+  parseBarMode,
   parseDisplay,
   parseLedgerDone,
   planLayout,
@@ -138,6 +139,29 @@ test('isAsciiEnv: block glyphs only where they are likely to draw', async () => 
   expect(isAsciiEnv({ surface: 'terminal', term: 'vscode' })).toBe(false)
   expect(isAsciiEnv({ surface: 'terminal', lang: 'en_US.UTF-8' })).toBe(false)
   expect(isAsciiEnv({ surface: 'terminal' })).toBe(true)
+})
+
+test('isAsciiEnv: Windows Terminal (WT_SESSION) draws blocks without TERM_PROGRAM or a UTF-8 locale', async () => {
+  expect(isAsciiEnv({ surface: 'terminal', wt: 'b3c1-77', lang: 'C' })).toBe(false)
+  expect(isAsciiEnv({ surface: 'terminal', lang: 'C' })).toBe(true)
+  expect(isAsciiEnv({ surface: 'terminal', wt: '' })).toBe(true)
+})
+
+test('isAsciiEnv: a bar override wins over detection, auto defers to it', async () => {
+  expect(isAsciiEnv({ surface: 'terminal' }, 'blocks')).toBe(false)
+  expect(isAsciiEnv({ surface: 'terminal', wt: '1' }, 'ascii')).toBe(true)
+  expect(isAsciiEnv({ surface: 'desktop' }, 'ascii')).toBe(true)
+  expect(isAsciiEnv({ surface: 'desktop' }, 'auto')).toBe(false)
+  expect(isAsciiEnv({ surface: 'terminal' }, 'auto')).toBe(true)
+})
+
+test('parseBarMode: auto | blocks | ascii, anything else is auto, last line wins', async () => {
+  expect(parseBarMode('')).toBe('auto')
+  expect(parseBarMode('bar: blocks')).toBe('blocks')
+  expect(parseBarMode('# c\nprogress: off\nBAR = ASCII\r\n')).toBe('ascii')
+  expect(parseBarMode('bar: auto')).toBe('auto')
+  expect(parseBarMode('bar: fancy')).toBe('auto')
+  expect(parseBarMode('bar: ascii\nbar: blocks')).toBe('blocks')
 })
 
 const L = (maxRows: number, agents: number, hasProg = true, columns = 100) =>

@@ -120,11 +120,27 @@ export function parseDisplay(text: string): Sections {
   return sections
 }
 
-export type EnvHints = { surface: string; wt?: string; term?: string; lang?: string }
+export type BarMode = 'auto' | 'blocks' | 'ascii'
 
-// Block glyphs draw in the desktop app, VS Code, Windows Terminal and any UTF-8 locale;
-// a bare legacy console gets the ASCII set.
-export function isAsciiEnv(env: EnvHints): boolean {
+const BAR_LINE = /^\s*bar\s*[:=]\s*(\S+)\s*$/i
+
+// .spine/display.md `bar: auto | blocks | ascii`; the last valid line wins, anything else is auto.
+export function parseBarMode(text: string): BarMode {
+  let mode: BarMode = 'auto'
+  for (const line of lines(text)) {
+    const m = BAR_LINE.exec(line)
+    const value = m?.[1].toLowerCase()
+    if (value === 'auto' || value === 'blocks' || value === 'ascii') mode = value
+  }
+  return mode
+}
+
+export type EnvHints ={ surface: string; wt?: string; term?: string; lang?: string }
+
+// Block glyphs draw in the desktop app, VS Code, Windows Terminal (WT_SESSION) and any UTF-8 locale;
+// a bare legacy console gets the ASCII set. An explicit `bar:` mode overrides all of it.
+export function isAsciiEnv(env: EnvHints, mode: BarMode = 'auto'): boolean {
+  if (mode !== 'auto') return mode === 'ascii'
   if (env.surface !== 'terminal') return false
   if (env.wt || env.term) return false
   return !/utf-?8/i.test(env.lang ?? '')

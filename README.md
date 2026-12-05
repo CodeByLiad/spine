@@ -151,8 +151,10 @@ which the Assert Gate hashes.) There is no slash command to show or hide it.
 **Where it runs**
 - Mods draw in the CLI and the desktop app, not in `claude -p`. They load only in trusted
   folders. A mod runs with your permissions.
-- Block characters fall back to `# - >` automatically where they may not draw (a plain legacy
-  console with no UTF-8 locale and no Windows Terminal or `TERM_PROGRAM`).
+- Block characters (`█ ░`) draw everywhere except a plain legacy console (conhost: no
+  `WT_SESSION`, no `TERM_PROGRAM`, no UTF-8 locale), which falls back to `# - >`. Windows
+  Terminal and the desktop app always get blocks. Override with `bar: auto | blocks | ascii` in
+  `.spine/display.md` (default `auto`).
 - Colours follow your theme, and every state also has a glyph or text marker.
 - Tested on Claude Code 2.1.302: the mod loads next to Spine's gates and start-up hook, and
   `claude plugin test` passes. Older versions are untested, and so is what they do with the
