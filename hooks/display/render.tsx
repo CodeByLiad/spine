@@ -3,7 +3,7 @@
 // It only reads the data it is handed.
 import type { EngineInterface } from 'claude-code'
 
-import { type Pill, TICK, chooseLayout, countByType, foldPills, groupAgents, memGauge, shortType, typeColor, verbOf } from './band'
+import { type Pill, TICK, chooseLayout, countByType, groupAgents, memGauge, shortType, summaryPills, typeColor, verbOf } from './band'
 import type { ContextView } from './economy'
 import { type Glyphs, type Progress, type Row, clip, formatElapsed } from './model'
 import { PAL } from './palette'
@@ -64,7 +64,6 @@ export function drawBand($: Dollar, e: RenderEvent, d: BandData) {
       gauge.isHot ? <Text key="m4" color={PAL.orange} bold>{' — /compact soon'}</Text> : null,
     ]
   }
-  const memWidth = ctx === null ? 0 : 7 + 10 + 1 + String(ctx.percent).length + 1 + (memGauge(ctx.percent).isHot ? 16 : 0)
   const count = prog ? `${prog.done}/${prog.total}` : ''
   const pct = prog ? `${prog.percent}%` : ''
   // "estimate after task 1" and "no estimate yet" are not estimates: muted, not cream.
@@ -144,9 +143,7 @@ export function drawBand($: Dollar, e: RenderEvent, d: BandData) {
 
   // ---- connected stepper + callout ----
   const titleText = `◆ ${d.title}`
-  const estimateWidth = d.leftText ? 6 + 2 + [...d.leftText].length : 0
-  const fixed = [...titleText].length + 3 + (prog ? 3 + count.length + 1 + pct.length : 0) + estimateWidth + (ctx ? 6 + memWidth : 0) + 1
-  const pills: Pill[] = prog ? foldPills(prog.items, activeN, Math.max(0, cols - fixed)) : []
+  const pills: Pill[] = prog ? summaryPills(prog.items, activeN) : []
   const typeWidth = Math.max(0, ...grouped.shown.map(r => shortType(r.type).length))
   const bar = (key: string) => <Text key={key} color={PAL.orange}>{`${edge} `}</Text>
 

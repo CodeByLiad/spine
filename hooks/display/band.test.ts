@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { TICK, chooseLayout, projectTitle, countByType, verbOf, foldPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
+import { TICK, chooseLayout, projectTitle, countByType, verbOf, summaryPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
 
 const items = (n: number, doneUpTo: number) => Array.from({ length: n }, (_, i) => ({ n: i + 1, done: i + 1 <= doneUpTo }))
 const labels = (p: { label: string }[]) => p.map(x => x.label)
@@ -34,50 +34,60 @@ test('shortType drops the spine- prefix', async () => {
   expect(shortType('Explore')).toBe('Explore')
 })
 
-test('foldPills: everything fits, nothing folds', async () => {
-  const p = foldPills(items(4, 3), 4, 100)
-  expect(labels(p)).toEqual(['🗸 1', '🗸 2', '🗸 3', '▶ 4'])
-  expect(p.map(x => x.state)).toEqual(['done', 'done', 'done', 'now'])
+const active = (n: number, doneUpTo: number) => (doneUpTo < n ? doneUpTo + 1 : null)
+const pills = (n: number, doneUpTo: number) => summaryPills(items(n, doneUpTo), active(n, doneUpTo))
+
+test('summaryPills: nothing done is the current pill and the upcoming range', async () => {
+  expect(labels(pills(4, 0))).toEqual(['▶ 1', '2–4'])
+  expect(pills(4, 0).map(p => p.state)).toEqual(['now', 'next'])
 })
 
-test('foldPills: pills are labelled 🗸N, ▶N and N', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 200))).toEqual(['🗸 1', '🗸 2', '🗸 3', '🗸 4', '🗸 5', '🗸 6', '🗸 7', '▶ 8', '9', '10'])
+test('summaryPills: one done is a single done pill, no range', async () => {
+  expect(labels(pills(4, 1))).toEqual([TICK + ' 1', '▶ 2', '3–4'])
+  expect(pills(4, 1).map(p => p.state)).toEqual(['done', 'now', 'next'])
 })
 
-test('foldPills: the oldest done pills fold into one, only as far as needed', async () => {
-  // a pill is its label plus a padding cell either side; pills are joined by 2-cell connectors; full width is 65
-  expect(labels(foldPills(items(10, 7), 8, 30))).toEqual([TICK + ' 1–7', '▶ 8', '9', '10'])
-  expect(labels(foldPills(items(10, 7), 8, 56))[0]).toBe(TICK + ' 1–3')
-  expect(labels(foldPills(items(10, 7), 8, 65)).length).toBe(10)
+test('summaryPills: in the middle there are three pills, done range, current, upcoming range', async () => {
+  expect(labels(pills(10, 7))).toEqual([TICK + ' 1–7', '▶ 8', '9–10'])
+  expect(pills(10, 7).map(p => p.state)).toEqual(['done', 'now', 'next'])
 })
 
-test('foldPills: still too wide, the upcoming tail becomes +N', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 20))).toEqual([TICK + ' 1–7', '▶ 8', '+2'])
+test('summaryPills: one upcoming task is a single number', async () => {
+  expect(labels(pills(5, 3))).toEqual([TICK + ' 1–3', '▶ 4', '5'])
 })
 
-test('foldPills: never drops the current pill, even when nothing fits', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 1))).toEqual(['🗸 1–7', '▶ 8'])
+test('summaryPills: on the last task there is no upcoming pill', async () => {
+  expect(labels(pills(4, 3))).toEqual([TICK + ' 1–3', '▶ 4'])
+  expect(labels(pills(3, 2))).toEqual([TICK + ' 1–2', '▶ 3'])
 })
 
-test('foldPills: one done pill never folds, and a finished plan folds to one pill', async () => {
-  expect(labels(foldPills(items(3, 1), 2, 17))).toEqual(['🗸 1', '▶ 2', '3'])
-  expect(labels(foldPills(items(3, 1), 2, 9))).toEqual(['🗸 1', '▶ 2'])
-  expect(labels(foldPills(items(6, 6), null, 8))).toEqual(['🗸 1–6'])
-  expect(labels(foldPills(items(3, 3), null, 100))).toEqual(['🗸 1', '🗸 2', '🗸 3'])
+test('summaryPills: all done is one done pill and nothing else', async () => {
+  expect(labels(pills(10, 10))).toEqual([TICK + ' 1–10'])
+  expect(pills(10, 10).map(p => p.state)).toEqual(['done'])
+  expect(labels(pills(1, 1))).toEqual([TICK + ' 1'])
 })
 
-test('foldPills: only the leading run of done tasks folds', async () => {
+test('summaryPills: a one-task plan is just the current pill', async () => {
+  expect(labels(pills(1, 0))).toEqual(['▶ 1'])
+})
+
+test('summaryPills: never more than three pills, however big the plan', async () => {
+  for (const [n, d] of [[200, 0], [200, 1], [200, 100], [200, 199], [200, 200], [2, 1], [2, 0]] as const) expect(pills(n, d).length).toBeLessThanOrEqual(3)
+  expect(labels(pills(200, 100))).toEqual([TICK + ' 1–100', '▶ 101', '102–200'])
+})
+
+test('summaryPills: an empty plan is no pills', async () => {
+  expect(summaryPills([], null)).toEqual([])
+})
+
+test('summaryPills: done tasks out of order still read first to last', async () => {
   const mixed = [
     { n: 1, done: true },
     { n: 2, done: true },
     { n: 3, done: false },
     { n: 4, done: true },
   ]
-  expect(labels(foldPills(mixed, 3, 21))).toEqual(['🗸 1–2', '▶ 3', '🗸 4'])
-})
-
-test('foldPills: an empty plan is no pills', async () => {
-  expect(foldPills([], null, 50)).toEqual([])
+  expect(labels(summaryPills(mixed, 3))).toEqual([TICK + ' 1–4', '▶ 3'])
 })
 
 const row = (id: string, type: string, startedAt: number, task?: number) => ({ id, type, startedAt, ...(task === undefined ? {} : { task }) })

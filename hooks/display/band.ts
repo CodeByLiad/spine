@@ -43,35 +43,18 @@ export function projectTitle(path: string): string {
 
 export const shortType = (type: string): string => type.replace(/^spine-/, '')
 
-// Pill width is its label plus one space of padding either side.
-const width = (label: string) => [...label].length + 2
-// Pills are joined by a 2-cell connector, none after the last.
-const total = (pills: readonly Pill[]) => pills.reduce((sum, p) => sum + width(p.label), 0) + 2 * Math.max(0, pills.length - 1)
+const range = (from: number, to: number) => (from === to ? String(from) : `${from}–${to}`)
 
-function pillOf(item: Item, activeN: number | null): Pill {
-  if (item.done) return { label: `${TICK} ${item.n}`, state: 'done' }
-  return item.n === activeN ? { label: `▶ ${item.n}`, state: 'now' } : { label: String(item.n), state: 'next' }
-}
-
-// One pill per task. Too wide: the oldest done pills fold into one `🗸 a–b`, as few as fit; still too wide:
-// the tail after the current task becomes `+N`. The current pill is never dropped.
-export function foldPills(items: readonly Item[], activeN: number | null, budget: number): Pill[] {
-  const all = items.map(i => pillOf(i, activeN))
-  if (total(all) <= budget) return all
-  let lead = 0
-  while (lead < items.length && items[lead]?.done) lead++
-  const folded = (k: number): Pill[] => [{ label: `${TICK} ${items[0]?.n}–${items[k - 1]?.n}`, state: 'done' as const }, ...all.slice(k)]
-  for (let k = 2; k <= lead; k++) if (total(folded(k)) <= budget) return folded(k)
-  const base = lead >= 2 ? folded(lead) : all
-  const at = base.findIndex(p => p.state === 'now')
-  const head = at < 0 ? base : base.slice(0, at + 1)
-  const tail = at < 0 ? [] : base.slice(at + 1)
-  for (let keep = tail.length - 1; keep >= 0; keep--) {
-    const more = tail.length - keep
-    const trimmed = [...head, ...tail.slice(0, keep), { label: `+${more}`, state: 'next' as const }]
-    if (total(trimmed) <= budget) return trimmed
-  }
-  return head
+// At most three pills, whatever the plan size or window width: the done tasks as one range, the current task,
+// the tasks still to come as one range. A part with no tasks is left out.
+export function summaryPills(items: readonly Item[], activeN: number | null): Pill[] {
+  const done = items.filter(i => i.done).map(i => i.n)
+  const next = items.filter(i => !i.done && i.n !== activeN).map(i => i.n)
+  const out: Pill[] = []
+  if (done.length > 0) out.push({ label: `${TICK} ${range(Math.min(...done), Math.max(...done))}`, state: 'done' })
+  if (activeN !== null && items.some(i => i.n === activeN && !i.done)) out.push({ label: `▶ ${activeN}`, state: 'now' })
+  if (next.length > 0) out.push({ label: range(Math.min(...next), Math.max(...next)), state: 'next' })
+  return out
 }
 
 // Agents counted by short type, biggest group first, ties by name.

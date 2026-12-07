@@ -124,11 +124,13 @@ workflow or ledger format is touched. It lives in `hooks/display/` and loads thr
 
 **It shows** (Connected stepper + callout, Clay colours):
 - **Line 1:** `◆ NAME`, the git root folder's name (else the folder Claude started in), upper-case, solid
-  Claude orange, clipped at 20 characters with `…`. No plan name. Then one numbered pill per task joined by
-  connectors (done dark green `🗸 N` joined by `━━`, current orange `▶ N`, upcoming grey `N` joined by `──`),
-  `done/total` with the percent, `◷ ~6m left` (see Time estimates), then `memory` with a 10-cell gauge of
-  separate rectangles (`▮▯`, `#-` in ascii mode) and its percent. When the pills do not fit the width, the
-  oldest done ones fold into one pill (`🗸 1–6`), then the tail becomes `+N`. The current pill always stays.
+  Claude orange, clipped at 20 characters with `…`. No plan name. Then at most three pills, whatever the plan size or window width: done
+  tasks as one dark-green range (`🗸 1–3`, or `🗸 1` for one task), the current task in orange (`▶ 4`), the tasks
+  still to come as one grey range (`5–10`, or `5`). A part with no tasks is left out (nothing done: no green
+  pill; last task: no grey pill; all done: just `🗸 1–10`). The green pill is joined to the next by `━━`, the
+  orange to the grey by `──`. Then `done/total` with the percent, `◷ ~6m left` (see Time estimates), then
+  `memory` with a 10-cell gauge of separate rectangles (`▮▯`, `#-` in ascii mode) and its percent. If done tasks
+  are not consecutive, the green range runs from the first done task to the last.
   A blank line sits above the band and another between line 1 and the callout; when height is short they are
   dropped first, the top one before the middle one, before anything else.
 - **The callout** under it: no border, every line starts with an orange `▍`. First line `NOW  Task N · <name>`

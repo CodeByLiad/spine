@@ -67,7 +67,7 @@ const drawnWith = async ($: never, on: never, d: BandData, p: never = props()) =
 
 test('line 1: title, one numbered pill per task, done/total, percent, the estimate and the memory gauge', async ($, on) => {
   const { ui } = await drawnWith($ as never, on as never, data())
-  for (const text of [/◆ BAND-TEST/, /1 /, /▶ 4/, /3\/4/, /75%/, /~6m left/, /memory/, /7%/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
+  for (const text of [/◆ BAND-TEST/, /1–3 /, /▶ 4/, /3\/4/, /75%/, /~6m left/, /memory/, /7%/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
   await ui.unmount()
 })
 
@@ -82,27 +82,70 @@ test('the title is the folder name, solid Claude orange and bold, with no plan n
 
 test('pills: done dark green with a bold tick, current orange bold, upcoming grey, joined by connectors', async ($, on) => {
   const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(5, 2) }))
-  expect(hasText(tree, /^ {2}1 $/, { backgroundColor: '#2d3a2a', color: '#b8d8a8' })).toBe(true)
+  expect(hasText(tree, /^ {2}1–2 $/, { backgroundColor: '#2d3a2a', color: '#b8d8a8' })).toBe(true)
   expect(hasText(tree, new RegExp('^' + TICK + '$'), { bold: true })).toBe(true)
   expect(hasText(tree, /^ ▶ 3 $/, { backgroundColor: '#D97757', color: '#1c0b06', bold: true })).toBe(true)
-  expect(hasText(tree, /^ 4 $/, { backgroundColor: '#2a2622', color: '#a39890' })).toBe(true)
+  expect(hasText(tree, /^ 4–5 $/, { backgroundColor: '#2a2622', color: '#a39890' })).toBe(true)
   expect(hasText(tree, /^━━$/, { color: '#7c9a6e' })).toBe(true)
   expect(hasText(tree, /^──$/, { color: '#4a423a' })).toBe(true)
   expect(hasText(tree, /^ ▶ 3 $/, { backgroundColor: '#ff3d9a' })).toBe(false)
   await ui.unmount()
 })
 
-test('pills read tick, space, number and sit in order with no spaces between them', async ($, on) => {
+test('the three pills read in order, the connectors between them and no other spaces', async ($, on) => {
   const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(5, 2) }))
   const line1 = (tree.children as Node[]).find(k => allText(k).includes('BAND-TEST')) as Node
-  expect(allText(line1)).toContain(' ' + TICK + ' 1 ━━ ' + TICK + ' 2 ━━ ▶ 3 ── 4 ── 5 ')
+  expect(allText(line1)).toContain(' ' + TICK + ' 1–2 ━━ ▶ 3 ── 4–5 ')
   await ui.unmount()
 })
 
-test('a folded pill reads tick, space, first dash last', async ($, on) => {
-  const { ui } = await drawnWith($ as never, on as never, data({ prog: prog(10, 7), title: 'BILLING-SERVICE' }), props({ bodyColumns: 82 }))
-  expect(await ui.find({ type: 'Text', text: /1–\d/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /▶ 8/ })).toBeDefined()
+test('a big plan in a narrow window still draws exactly three pills, never a fold or +N', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(10, 7), title: 'BILLING-SERVICE' }), props({ bodyColumns: 70 }))
+  const line1 = allText((tree.children as Node[]).find(k => allText(k).includes('BILLING')) as Node)
+  expect(line1).toContain(' ' + TICK + ' 1–7 ━━ ▶ 8 ── 9–10 ')
+  expect(line1).not.toContain('+')
+  await ui.unmount()
+})
+
+test('nothing done: no done pill and no connector in front of the current one', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(4, 0) }))
+  const line1 = allText((tree.children as Node[]).find(k => allText(k).includes('BAND-TEST')) as Node)
+  expect(line1).toContain(' ▶ 1 ── 2–4 ')
+  expect(line1).not.toContain(TICK)
+  expect(line1).not.toContain('━━')
+  await ui.unmount()
+})
+
+test('one done is a single tick pill, and the last task has no upcoming pill', async ($, on) => {
+  const one = await drawnWith($ as never, on as never, data({ prog: prog(4, 1) }))
+  expect(allText((one.tree.children as Node[]).find(k => allText(k).includes('BAND-TEST')) as Node)).toContain(' ' + TICK + ' 1 ━━ ▶ 2 ── 3–4 ')
+  await one.ui.unmount()
+})
+
+test('on the last task there is no upcoming pill and no trailing connector', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(4, 3) }))
+  const line1 = allText((tree.children as Node[]).find(k => allText(k).includes('BAND-TEST')) as Node)
+  expect(line1).toContain(' ' + TICK + ' 1–3 ━━ ▶ 4 ')
+  expect(line1).not.toContain('──')
+  await ui.unmount()
+})
+
+test('all done is one tick pill with the whole range', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(10, 10), leftText: null, nowText: null }))
+  const line1 = allText((tree.children as Node[]).find(k => allText(k).includes('BAND-TEST')) as Node)
+  expect(line1).toContain(' ' + TICK + ' 1–10 ')
+  expect(line1).not.toContain('▶')
+  expect(line1).not.toContain('━━')
+  expect(line1).not.toContain('──')
+  await ui.unmount()
+})
+
+test('a one-task plan draws only the current pill', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(1, 0) }))
+  const line1 = allText((tree.children as Node[]).find(k => allText(k).includes('BAND-TEST')) as Node)
+  expect(line1).toContain(' ▶ 1 ')
+  expect(line1).not.toContain('━━')
+  expect(line1).not.toContain('──')
   await ui.unmount()
 })
 
@@ -263,13 +306,6 @@ test('stress: 10 tasks, 20 agents draw 3 rows and one grouped line', async ($, o
   await ui.unmount()
 })
 
-test('a narrow card folds the oldest done pills into one', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data({ prog: prog(10, 7), title: 'BILLING-SERVICE' }), props({ bodyColumns: 100 }))) as Ui
-  expect(await ui.find({ type: 'Text', text: /1–\d/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /▶ 8/ })).toBeDefined()
-  await ui.unmount()
-})
-
 test('a short window falls back to the 3-line compact form with NOW and MEM', async ($, on) => {
   const agents = [agent('a', 'spine-implementer', 58000, { task: 4 }), agent('b', 'spine-task-reviewer', 82000, { task: 3 })]
   const ui = (await mountWith($ as never, on as never, data({ agents }), props({ maxRows: 3 }))) as Ui
@@ -326,13 +362,13 @@ test('the tick is one code point and each pill is its label plus one padding cel
     ;(n.children ?? []).forEach(walk)
   }
   walk(tree)
-  expect(pills.length).toBe(12)
+  expect(pills.length).toBe(2)
   for (const t of pills) {
     const label = t.trim()
     expect([...t].length).toBe([...label].length + 2)
     if (label.startsWith(TICK)) {
       expect([...TICK].length).toBe(1)
-      expect(label.slice(TICK.length)).toMatch(/^ \d+$/)
+      expect(label.slice(TICK.length)).toMatch(/^ \d+(–\d+)?$/)
     }
   }
   await ui.unmount()
