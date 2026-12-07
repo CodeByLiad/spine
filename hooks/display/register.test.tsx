@@ -88,3 +88,53 @@ test('nothing to show draws nothing of ours', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /PROGRESS|agent/ })).toBeUndefined()
   await ui.unmount()
 })
+
+const complete = ($: never, usage: object) =>
+  ($ as { turn: { complete: (i: never) => Promise<unknown> } }).turn.complete({
+    turnId: 't1',
+    reason: 'answer',
+    usage: { model: 'm', input_tokens: 1000, output_tokens: 10, cache_read_input_tokens: 99000, cache_creation_input_tokens: 0, ...usage },
+  } as never)
+
+test('economy row shows an estimated context fill and a cache countdown after a turn', async ($, on) => {
+  beneath(on)
+  on('turn.complete', () => ({ text: '' }))
+  await complete($ as never, {})
+  const ui = await $.ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
+  expect(await ui.find({ type: 'Text', text: /context 50% est\./ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /cache 5:00 est\./ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /consider \/compact/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('economy row warns to compact at 70 percent', async ($, on) => {
+  beneath(on)
+  on('turn.complete', () => ({ text: '' }))
+  await complete($ as never, { cache_read_input_tokens: 139000 })
+  const ui = await $.ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
+  expect(await ui.find({ type: 'Text', text: /consider \/compact/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('cache countdown ticks down and reads cold at zero', async ($, on) => {
+  const clock = mock.clock(on, { now: 1000 })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>base</Text>
+  })
+  on('turn.complete', () => ({ text: '' }))
+  await complete($ as never, {})
+  await clock.advance(60000)
+  const ui = await $.ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
+  expect(await ui.find({ type: 'Text', text: /cache 4:00 est\./ })).toBeDefined()
+  await clock.advance(300000)
+  expect(await ui.find({ type: 'Text', text: /cache cold est\./ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('no turn yet draws no economy row', async ($, on) => {
+  beneath(on)
+  const ui = await $.ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
+  expect(await ui.find({ type: 'Text', text: /ECONOMY/ })).toBeUndefined()
+  await ui.unmount()
+})

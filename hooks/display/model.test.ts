@@ -178,3 +178,14 @@ test('planLayout: without a plan only agent rows are drawn', async () => {
   expect(L(4, 2, false)).toEqual({ mode: 'box', rows: 2, more: false })
   expect(L(3, 0, true)).toEqual({ mode: 'plain', rows: 0, more: false })
 })
+
+test('planLayout: an economy row counts against the height like a progress row', async () => {
+  const E = (maxRows: number, agents: number, econ: boolean, hasProg = true) =>
+    planLayout({ maxRows, columns: 100, hasProg, agents, econ })
+  expect(E(12, 1, true)).toEqual({ mode: 'box', rows: 1, more: false })
+  expect(E(6, 1, true)).toEqual({ mode: 'box', rows: 1, more: false })
+  expect(E(5, 1, true)).toEqual({ mode: 'plain', rows: 1, more: false })
+  expect(E(3, 0, true, false)).toEqual({ mode: 'box', rows: 0, more: false })
+  expect(E(2, 0, true, false)).toEqual({ mode: 'plain', rows: 0, more: false })
+  expect(E(0, 0, true, false)).toEqual({ mode: 'compact', rows: 0, more: false })
+})
