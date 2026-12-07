@@ -2,9 +2,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import { callTool, loadSecrets, promptFailure, registerSecretTool, submitPrompt, toolFailure } from '../secret-box/register'
-import { taskOf } from './band'
+import { projectTitle, taskOf } from './band'
 import { contextView, parseEconomy } from './economy'
 import { classifyPrompt, stepEffort } from './effort'
+import { type Timing, estimateTimes, leftText, nowText, parseGitTimes, parseLedgerRefs } from './estimate'
 import { drawBand } from './render'
 import { EFFORT_RULES } from './effort-rules'
 import {
@@ -16,6 +17,7 @@ import {
   newestPlan,
   parseBarMode,
   parseDisplay,
+  parseClock,
   parseTick,
   removeRow,
   touchRow,
@@ -34,6 +36,9 @@ const planName = atom({ plugin: 'spine', key: 'planName' } as const, null)
 const rows = atom({ plugin: 'spine', key: 'rows' } as const, [])
 const sections = atom({ plugin: 'spine', key: 'sections' } as const, { progress: true, economy: true, monitor: true })
 const tickGlyph = atom({ plugin: 'spine', key: 'tickGlyph' } as const, null)
+const title = atom({ plugin: 'spine', key: 'title' } as const, '')
+const timing = atom({ plugin: 'spine', key: 'timing' } as const, { finishes: {}, bases: {}, seen: null })
+const clockGlyph = atom({ plugin: 'spine', key: 'clockGlyph' } as const, null)
 const barMode = atom({ plugin: 'spine', key: 'barMode' } as const, 'auto')
 const tick = atom({ plugin: 'spine', key: 'tick' } as const, 0)
 const economy = atom({ plugin: 'spine', key: 'economy' } as const, { dropEffort: true })
@@ -42,7 +47,7 @@ const lastTurn = atom({ plugin: 'spine', key: 'lastTurn' } as const, null)
 
 type Dollar = EngineInterface
 
-const tickField = (tick: string | null) => (tick === null ? {} : { tick })
+const glyphField = (key: 'tick' | 'clock', glyph: string | null) => (glyph === null ? {} : { [key]: glyph })
 
 const taskField = (text: string) => {
   const task = taskOf(text)
@@ -55,6 +60,11 @@ const own = {
   isBusy: false,
   isAgain: false,
   isSimpleTurn: false,
+  refsKey: '',
+  git: { finishes: {} as Record<number, number>, bases: {} as Record<number, number> },
+  observed: {} as Record<number, number>,
+  prevDone: null as Set<number> | null,
+  seen: null as { n: number; at: number } | null,
   timer: null as { cancel: () => void } | null,
 }
 
@@ -74,12 +84,53 @@ async function refreshOnce($: Dollar) {
   const planText = name ? String(await $.fs.read(`${PLANS_DIR}/${name}`)) : ''
   const ledgerText = ledger ? String(await $.fs.read(LEDGER)) : ''
   const displayText = display ? String(await $.fs.read(DISPLAY)) : ''
-  await update($, progress, () => computeProgress(planText, ledgerText))
+  const prog = computeProgress(planText, ledgerText)
+  await update($, progress, () => prog)
+  await updateTiming($, prog, ledgerText)
   await update($, planName, () => name)
   await update($, sections, () => parseDisplay(displayText))
   await update($, barMode, () => parseBarMode(displayText))
   await update($, tickGlyph, () => parseTick(displayText))
+  await update($, clockGlyph, () => parseClock(displayText))
   await update($, economy, () => parseEconomy(displayText))
+}
+
+const MAX_REFS = 200
+
+// Task durations come from the commit times the ledger names. Git is read here, once per change of those commits,
+// in one process, never on a timer. If it cannot be read, the times the mod saw tasks finish this session stand in.
+async function updateTiming($: Dollar, prog: ReturnType<typeof computeProgress>, ledgerText: string) {
+  if (prog === null) return
+  const now = await $.clock.now()
+  const known = new Set(prog.items.map(i => i.n))
+  const refs = parseLedgerRefs(ledgerText).filter(r => known.has(r.n))
+  const key = refs.map(r => `${r.n}:${r.base ?? ''}:${r.last ?? ''}`).join('|')
+  if (key !== own.refsKey) {
+    own.refsKey = key
+    const shas = [...new Set(refs.flatMap(r => [r.base, r.last].filter((s): s is string => s !== undefined)))].slice(0, MAX_REFS)
+    own.git = { finishes: {}, bases: {} }
+    if (shas.length > 0) {
+      const ran = await $.process.run(['git', 'log', '--no-walk=unsorted', '--ignore-missing', '--format=%H %ct', ...shas]).catch(() => null)
+      if (ran !== null && ran.exitCode === 0 && !ran.isStdoutTruncated) {
+        const times = parseGitTimes(ran.stdout, shas)
+        for (const r of refs) {
+          const last = r.last === undefined ? undefined : times[r.last]
+          const base = r.base === undefined ? undefined : times[r.base]
+          if (last !== undefined) own.git.finishes[r.n] = last
+          if (base !== undefined) own.git.bases[r.n] = base
+        }
+        $.ui.log(`spine timing: read ${Object.keys(times).length} of ${shas.length} commits, ${Object.keys(own.git.finishes).length} tasks timed`, { to: 'debug' })
+      } else {
+        $.ui.log('spine timing: git not readable, using times seen this session', { to: 'debug' })
+      }
+    }
+  }
+  const done = new Set(prog.items.filter(i => i.done).map(i => i.n))
+  if (own.prevDone !== null) for (const n of done) if (!own.prevDone.has(n)) own.observed[n] = now
+  own.prevDone = done
+  const activeN = prog.active?.n ?? null
+  if (activeN !== null && own.seen?.n !== activeN) own.seen = { n: activeN, at: now }
+  await update($, timing, () => ({ finishes: { ...own.observed, ...own.git.finishes }, bases: own.git.bases, seen: own.seen }))
 }
 
 // One refresh at a time; an event that arrives mid-refresh asks for one more pass.
@@ -135,7 +186,12 @@ export const register: Register = on => {
     await loadSecrets($)
     await registerSecretTool($).catch(() => undefined)
     await refresh($)
-    return next(e)
+    const started = await next(e)
+    // The title is the git root folder's name, else the folder Claude started in. One process, once.
+    const root = await $.process.run(['git', 'rev-parse', '--show-toplevel']).catch(() => null)
+    const path = root !== null && root.exitCode === 0 ? root.stdout.trim() : ''
+    await update($, title, () => projectTitle(path !== '' ? path : (started?.cwd ?? '')))
+    return started
   }).catch(($, e, next) => next(e))
 
   on('prompt.submit', async ($, e, next) => {
@@ -214,14 +270,19 @@ export const register: Register = on => {
     await read($, tick)
     const ctx = show.economy ? contextView(await read($, context), await read($, lastTurn)) : null
     if (prog === null && agents.length === 0 && ctx === null) return next(e)
+    const now = await $.clock.now()
+    const est = prog ? estimateTimes({ items: prog.items, activeN: prog.active?.n ?? null, timing: (await read($, timing)) as Timing, now }) : null
     return drawBand($, e, {
       prog,
-      planName: await read($, planName),
+      title: (await read($, title)) || 'SPINE',
       agents,
       ctx,
       g: glyphsFor((await read($, barMode)) as BarMode),
-      now: await $.clock.now(),
-      ...tickField(await read($, tickGlyph)),
+      now,
+      leftText: prog && est ? leftText(est, prog.done, prog.total) : null,
+      nowText: est ? nowText(est) : null,
+      ...glyphField('tick', await read($, tickGlyph)),
+      ...glyphField('clock', await read($, clockGlyph)),
     })
   }).catch(($, e, next) => next(e))
 }

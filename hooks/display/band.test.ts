@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { TICK, chooseLayout, countByType, verbOf, foldPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
+import { TICK, chooseLayout, projectTitle, countByType, verbOf, foldPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
 
 const items = (n: number, doneUpTo: number) => Array.from({ length: n }, (_, i) => ({ n: i + 1, done: i + 1 <= doneUpTo }))
 const labels = (p: { label: string }[]) => p.map(x => x.label)
@@ -36,34 +36,34 @@ test('shortType drops the spine- prefix', async () => {
 
 test('foldPills: everything fits, nothing folds', async () => {
   const p = foldPills(items(4, 3), 4, 100)
-  expect(labels(p)).toEqual(['🗸1', '🗸2', '🗸3', '▶4'])
+  expect(labels(p)).toEqual(['🗸 1', '🗸 2', '🗸 3', '▶ 4'])
   expect(p.map(x => x.state)).toEqual(['done', 'done', 'done', 'now'])
 })
 
 test('foldPills: pills are labelled 🗸N, ▶N and N', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 200))).toEqual(['🗸1', '🗸2', '🗸3', '🗸4', '🗸5', '🗸6', '🗸7', '▶8', '9', '10'])
+  expect(labels(foldPills(items(10, 7), 8, 200))).toEqual(['🗸 1', '🗸 2', '🗸 3', '🗸 4', '🗸 5', '🗸 6', '🗸 7', '▶ 8', '9', '10'])
 })
 
 test('foldPills: the oldest done pills fold into one, only as far as needed', async () => {
-  // pills are joined by 2-cell connectors: full width is 57, each extra folded pill saves 6
-  expect(labels(foldPills(items(10, 7), 8, 30))).toEqual(['🗸1–6', '🗸7', '▶8', '9', '10'])
-  expect(labels(foldPills(items(10, 7), 8, 56))[0]).toBe('🗸1–2')
-  expect(labels(foldPills(items(10, 7), 8, 57)).length).toBe(10)
+  // a pill is its label plus a padding cell either side; pills are joined by 2-cell connectors; full width is 65
+  expect(labels(foldPills(items(10, 7), 8, 30))).toEqual([TICK + ' 1–7', '▶ 8', '9', '10'])
+  expect(labels(foldPills(items(10, 7), 8, 56))[0]).toBe(TICK + ' 1–3')
+  expect(labels(foldPills(items(10, 7), 8, 65)).length).toBe(10)
 })
 
 test('foldPills: still too wide, the upcoming tail becomes +N', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 18))).toEqual(['🗸1–7', '▶8', '+2'])
+  expect(labels(foldPills(items(10, 7), 8, 20))).toEqual([TICK + ' 1–7', '▶ 8', '+2'])
 })
 
 test('foldPills: never drops the current pill, even when nothing fits', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 1))).toEqual(['🗸1–7', '▶8'])
+  expect(labels(foldPills(items(10, 7), 8, 1))).toEqual(['🗸 1–7', '▶ 8'])
 })
 
 test('foldPills: one done pill never folds, and a finished plan folds to one pill', async () => {
-  expect(labels(foldPills(items(3, 1), 2, 15))).toEqual(['🗸1', '▶2', '3'])
-  expect(labels(foldPills(items(3, 1), 2, 9))).toEqual(['🗸1', '▶2'])
-  expect(labels(foldPills(items(6, 6), null, 8))).toEqual(['🗸1–6'])
-  expect(labels(foldPills(items(3, 3), null, 100))).toEqual(['🗸1', '🗸2', '🗸3'])
+  expect(labels(foldPills(items(3, 1), 2, 17))).toEqual(['🗸 1', '▶ 2', '3'])
+  expect(labels(foldPills(items(3, 1), 2, 9))).toEqual(['🗸 1', '▶ 2'])
+  expect(labels(foldPills(items(6, 6), null, 8))).toEqual(['🗸 1–6'])
+  expect(labels(foldPills(items(3, 3), null, 100))).toEqual(['🗸 1', '🗸 2', '🗸 3'])
 })
 
 test('foldPills: only the leading run of done tasks folds', async () => {
@@ -73,7 +73,7 @@ test('foldPills: only the leading run of done tasks folds', async () => {
     { n: 3, done: false },
     { n: 4, done: true },
   ]
-  expect(labels(foldPills(mixed, 3, 18))).toEqual(['🗸1–2', '▶3', '🗸4'])
+  expect(labels(foldPills(mixed, 3, 21))).toEqual(['🗸 1–2', '▶ 3', '🗸 4'])
 })
 
 test('foldPills: an empty plan is no pills', async () => {
@@ -194,12 +194,12 @@ test('memGauge fills ten cells, and is hot from 70 percent', async () => {
   expect(memGauge(250).filled).toBe(10)
 })
 
-test('typeColor: implementer pink, reviewers cyan, everything else violet', async () => {
-  expect(typeColor('spine-implementer')).toBe('#ff3d9a')
-  expect(typeColor('spine-task-reviewer')).toBe('#5ee7ff')
-  expect(typeColor('spine-final-reviewer')).toBe('#5ee7ff')
-  expect(typeColor('spine-fix')).toBe('#cf70ff')
-  expect(typeColor('Explore')).toBe('#cf70ff')
+test('typeColor: implementer orange, reviewers sage, everything else peach', async () => {
+  expect(typeColor('spine-implementer')).toBe('#D97757')
+  expect(typeColor('spine-task-reviewer')).toBe('#b8d8a8')
+  expect(typeColor('spine-final-reviewer')).toBe('#b8d8a8')
+  expect(typeColor('spine-fix')).toBe('#f4c7a1')
+  expect(typeColor('Explore')).toBe('#f4c7a1')
 })
 
 test('verbOf says what each Spine agent is doing', async () => {
@@ -217,4 +217,22 @@ test('countByType counts every agent by short type, biggest group first', async 
     { type: 'implementer', count: 1 },
   ])
   expect(countByType([])).toEqual([])
+})
+
+test('projectTitle: the folder name, upper-case, from either kind of path', async () => {
+  expect(projectTitle('D:\\Projects\\Spine\\band-test')).toBe('BAND-TEST')
+  expect(projectTitle('/home/u/billing-service/')).toBe('BILLING-SERVICE')
+  expect(projectTitle('C:\\work\\repo\\')).toBe('REPO')
+})
+
+test('projectTitle: clipped at 20 characters with an ellipsis, 20 exactly is kept whole', async () => {
+  expect(projectTitle('/x/a-very-long-project-name-here')).toBe('A-VERY-LONG-PROJECT…')
+  expect([...projectTitle('/x/a-very-long-project-name-here')].length).toBe(20)
+  expect(projectTitle('/x/' + 'a'.repeat(20))).toBe('A'.repeat(20))
+  expect(projectTitle('/x/' + 'a'.repeat(21))).toBe('A'.repeat(19) + '…')
+})
+
+test('projectTitle: an empty path falls back to SPINE', async () => {
+  expect(projectTitle('')).toBe('SPINE')
+  expect(projectTitle('///')).toBe('SPINE')
 })

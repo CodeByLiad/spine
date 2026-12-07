@@ -151,14 +151,21 @@ export function glyphsFor(mode: BarMode): Glyphs {
   return pickGlyphs(mode === 'ascii')
 }
 
-const TICK_LINE = /^\s*tick\s*[:=]\s*(\S{1,2})\s*$/i
+const glyphLine = (key: string) => new RegExp('^\\s*' + key + '\\s*[:=]\\s*(\\S{1,2})\\s*$', 'i')
+const TICK_LINE = glyphLine('tick')
+const CLOCK_LINE = glyphLine('clock')
 
-// .spine/display.md `tick: <glyph>` swaps the pill tick for a font that draws another one better; the last valid line wins.
-export function parseTick(text: string): string | null {
-  let tick: string | null = null
-  for (const line of lines(text)) {
-    const m = TICK_LINE.exec(line)
-    if (m) tick = m[1]
+function lastGlyph(text: string, line: RegExp): string | null {
+  let glyph: string | null = null
+  for (const l of lines(text)) {
+    const m = line.exec(l)
+    if (m) glyph = m[1]
   }
-  return tick
+  return glyph
 }
+
+// .spine/display.md `tick: <glyph>` swaps the pill tick for one the font draws better; the last valid line wins.
+export const parseTick = (text: string): string | null => lastGlyph(text, TICK_LINE)
+
+// .spine/display.md `clock: <glyph>` swaps the estimate icon, same rules.
+export const parseClock = (text: string): string | null => lastGlyph(text, CLOCK_LINE)

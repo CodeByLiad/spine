@@ -122,21 +122,38 @@ A read-only band above the prompt. It observes Spine and changes none of it: no 
 workflow or ledger format is touched. It lives in `hooks/display/` and loads through the
 `modules` entry in `hooks/hooks.json`.
 
-**It shows** (Connected stepper + callout, Neon colours):
-- **Line 1:** `◆ SPINE` as a per-letter gradient, the plan name, one numbered pill per task joined by connectors
-  (done teal `🗸N` joined by `━━`, current hot-pink `▶N`, upcoming dusk `N` joined by `──`), `done/total` with
-  the percent, then `memory` with a 10-cell gauge of separate rectangles (`▮▯`, `#-` in ascii mode) and its percent. A blank
-  line sits above the band and another between line 1 and the callout; when height is short they are dropped
-  first, the top one before the middle one, before anything else. When the pills do not fit the width, the
-  oldest done ones fold into one pill (`🗸1–6`), then the tail becomes `+N`. The current pill always stays.
-- **The callout** under it: no border, every line starts with a cyan `▍`. First line `NOW  Task N · <name>`,
-  then up to 3 rows for the agents working on that task (`◐`, agent type, `building`/`checking` and the last
-  tool with a count, elapsed; longest-running first), then one muted line `also running: 14 task-reviewer ·
-  3 implementer · ... · /tasks to see all`, grouped by type and only when other agents run. An agent belongs
-  to a task when its Agent-tool description contains `Task N`; otherwise it counts only in the grouped line.
+**It shows** (Connected stepper + callout, Clay colours):
+- **Line 1:** `◆ NAME`, the git root folder's name (else the folder Claude started in), upper-case, solid
+  Claude orange, clipped at 20 characters with `…`. No plan name. Then one numbered pill per task joined by
+  connectors (done dark green `🗸 N` joined by `━━`, current orange `▶ N`, upcoming grey `N` joined by `──`),
+  `done/total` with the percent, `◷ ~6m left` (see Time estimates), then `memory` with a 10-cell gauge of
+  separate rectangles (`▮▯`, `#-` in ascii mode) and its percent. When the pills do not fit the width, the
+  oldest done ones fold into one pill (`🗸 1–6`), then the tail becomes `+N`. The current pill always stays.
+  A blank line sits above the band and another between line 1 and the callout; when height is short they are
+  dropped first, the top one before the middle one, before anything else.
+- **The callout** under it: no border, every line starts with an orange `▍`. First line `NOW  Task N · <name>`
+  with `running 2m · ~4m to go` on its right, then up to 3 rows for the agents working on that task (`◐`,
+  agent type, `building`/`checking` and the last tool with a count, elapsed; longest-running first), then one
+  muted line `also running: 14 task-reviewer · 3 implementer · ... · /tasks to see all`, grouped by type and
+  only when other agents run. An agent belongs to a task when its Agent-tool description contains `Task N`;
+  otherwise it counts only in the grouped line.
 - **Short window:** a 3-line form (segment track with `▶N`, a `NOW` line, `MEM` plus grouped `AGENTS`).
   **Under 60 columns:** one line. Hidden when there is nothing to show.
 - If the band is hidden, click "plugin panel hidden" or press Ctrl+X Ctrl+A to bring it back.
+
+**Time estimates** (`◷ ~6m left` on line 1, `running 2m · ~4m to go` on the NOW line):
+- Average duration of the finished tasks, times the tasks left, minus how long the current task has run. Past
+  the average the NOW line says `longer than usual` instead of a negative number. Before any task is done,
+  line 1 says `estimate after task 1` and the NOW line shows only `running 1m`. Rounded to minutes and marked `~`.
+- Durations come from commit times the ledger already names (`Task N: complete (commits a..b, ...)` or
+  `[N] DONE ... <sha>`): a task runs from the previous task's last commit to its own last commit; the first
+  task runs from its range's base commit `a`. Nothing is added to the ledger and no skill changes.
+- Git is read in one `git log --no-walk` process when the set of commits in the ledger changes, never on a
+  timer and never in a loop (plus one `git rev-parse --show-toplevel` at session start for the title). If git
+  cannot be read, the moments the mod saw each task finish this session stand in, and the current task's
+  start is when the mod first saw it active. A task that sat idle overnight counts as long.
+- `◷` is drawn as a single cell where the font has it; if yours does not, put `clock: ◔` (or any one or two
+  characters) in `.spine/display.md`.
 
 **Where the numbers come from** (it adds no data of its own):
 - Plan: the file with the newest date in its name under `docs/spine/plans/`. Total is the
@@ -189,13 +206,13 @@ which the Assert Gate hashes.) There is no slash command to show or hide it.
   `bar: ascii` in `.spine/display.md` (`# - >`). Values: `auto | blocks | ascii`; `auto` is blocks.
   A mod cannot detect the terminal: `$.env.get("WT_SESSION")` returns `undefined` even in Windows
   Terminal, so there is no automatic fallback.
-- Colours are fixed hex values (the Neon palette in `hooks/display/palette.ts`), tuned for a dark terminal.
-  The mod API cannot tell a light theme from a dark one, so there is no light variant. Every state also has a
-  glyph or text marker, and pills use a text background colour (`backgroundColor`), which 2.1.302 supports.
+- Colours are fixed hex values (the Clay palette in `hooks/display/palette.ts`, no gradient), tuned for a dark
+  terminal. The mod API cannot tell a light theme from a dark one, so there is no light variant. Every state
+  also has a glyph or text marker, and pills use a text background colour (`backgroundColor`), which 2.1.302
+  supports.
 - The pill tick is `🗸` (U+1F5F8), a thin single-width text tick. `✓` (U+2713) drew as a square-root sign in
-  Cascadia and `✔` (U+2714) as a double-width colour emoji that ignores the text colour. A mod cannot test what a
-  font draws, so if your font shows `🗸` badly, put `tick: ✓` (any one or two characters, e.g. `tick: v`) in
-  `.spine/display.md`.
+  Cascadia and `✔` (U+2714) as a double-width colour emoji. A mod cannot test what a font draws, so if yours
+  shows `🗸` badly, put `tick: ✓` (any one or two characters, e.g. `tick: v`) in `.spine/display.md`.
 - Tested on Claude Code 2.1.302: the mod loads next to Spine's gates and start-up hook, and
   `claude plugin test` passes. Older versions are untested, and so is what they do with the
   `modules` entry.

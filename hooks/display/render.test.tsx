@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import { TICK } from './band'
-import { type BandData, drawBand } from './render'
 import { pickGlyphs } from './model'
+import { type BandData, drawBand } from './render'
 
 // The kit has no fs, so the plan-driven band is drawn here from synthetic data through the real drawBand.
 
@@ -22,11 +22,13 @@ const agent = (id: string, type: string, startedAt: number, extra: object = {}) 
 
 const data = (over: Partial<BandData> = {}): BandData => ({
   prog: prog(4, 3),
-  planName: '2026-12-07-demo-plan.md',
+  title: 'BAND-TEST',
   agents: [],
   ctx: { percent: 7, est: false, hint: false },
   g: pickGlyphs(false),
   now: 100000,
+  leftText: '~6m left',
+  nowText: 'running 2m · ~4m to go',
   ...over,
 })
 
@@ -35,8 +37,12 @@ const mountWith = async ($: never, on: never, d: BandData, p: never = props()) =
   return ($ as { ui: { mount: (a: never) => Promise<never> } }).ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props: p } as never)
 }
 
-type Ui = { find: (q: object) => Promise<unknown>; unmount: () => Promise<void>; drawn: () => Promise<Node> }
 type Node = { type: string; props?: Record<string, unknown>; children?: (Node | string)[] }
+type Ui = { find: (q: object) => Promise<unknown>; unmount: () => Promise<void>; drawn: () => Promise<Node> }
+
+const ownText = (n: Node) => (n.children ?? []).filter((x): x is string => typeof x === 'string').join('')
+// Everything a node draws, in order, strings of nested Texts included.
+const allText = (n: Node | string): string => (typeof n === 'string' ? n : (n.children ?? []).map(allText).join(''))
 
 // A Box (any child depth) whose props match every entry of `props`.
 const hasBox = (node: Node | string, props: Record<string, unknown>): boolean => {
@@ -49,115 +55,177 @@ const hasBox = (node: Node | string, props: Record<string, unknown>): boolean =>
 // and whose props match every entry of `props`.
 const hasText = (node: Node | string, text: RegExp, props: Record<string, unknown>): boolean => {
   if (typeof node === 'string') return false
-  const own = (node.children ?? []).filter((c): c is string => typeof c === 'string').join('')
-  if (node.type === 'Text' && text.test(own) && Object.entries(props).every(([k, v]) => node.props?.[k] === v)) return true
+  if (node.type === 'Text' && text.test(ownText(node)) && Object.entries(props).every(([k, v]) => node.props?.[k] === v)) return true
   return (node.children ?? []).some(c => hasText(c, text, props))
 }
 
-test('line 1: SPINE, plan name, one numbered pill per task, done/total, percent and the memory gauge', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data())) as Ui
-  for (const text of [/◆ SPINE/, /Demo plan/, /🗸1/, /🗸2/, /🗸3/, /▶4/, /3\/4/, /75%/, /memory/, /7%/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
+const drawnWith = async ($: never, on: never, d: BandData, p: never = props()) => {
+  const ui = (await mountWith($, on, d, p)) as Ui
+  const tree = await ui.drawn()
+  return { ui, tree }
+}
+
+test('line 1: title, one numbered pill per task, done/total, percent, the estimate and the memory gauge', async ($, on) => {
+  const { ui } = await drawnWith($ as never, on as never, data())
+  for (const text of [/◆ BAND-TEST/, /1 /, /▶ 4/, /3\/4/, /75%/, /~6m left/, /memory/, /7%/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
   await ui.unmount()
 })
 
-test('SPINE is a bold per-character gradient and the plan name is lilac', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data())) as Ui
-  const tree = await ui.drawn()
-  for (const [text, color] of [['◆ S', '#5ee7ff'], ['P', '#7cc8ff'], ['I', '#9aa8ff'], ['N', '#b48cff'], ['E', '#cf70ff']] as const)
-    expect(hasText(tree, new RegExp('^' + text + '$'), { color, bold: true })).toBe(true)
-  expect(hasText(tree, /Demo plan/, { color: '#b9b4d6' })).toBe(true)
+test('the title is the folder name, solid Claude orange and bold, with no plan name and no gradient', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data())
+  expect(hasText(tree, /^◆ BAND-TEST$/, { color: '#D97757', bold: true })).toBe(true)
+  const json = JSON.stringify(tree)
+  for (const neon of ['#5ee7ff', '#7cc8ff', '#9aa8ff', '#b48cff', '#cf70ff', '#ff3d9a']) expect(json).not.toContain(neon)
+  expect(json).not.toContain('Demo plan')
   await ui.unmount()
 })
 
-test('pills: done teal, current hot pink bold, upcoming dusk, joined by connectors with no spaces', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data({ prog: prog(5, 2) }))) as Ui
-  const tree = await ui.drawn()
-  expect(hasText(tree, /🗸1/, { backgroundColor: '#0f4a4f', color: '#7ff0e6' })).toBe(true)
-  expect(hasText(tree, /▶3/, { backgroundColor: '#ff3d9a', color: '#14000a', bold: true })).toBe(true)
-  expect(hasText(tree, / 4 /, { backgroundColor: '#24203a', color: '#7d79a0' })).toBe(true)
-  expect(hasText(tree, /^━━$/, { color: '#2fb8d4' })).toBe(true)
-  expect(hasText(tree, /^──$/, { color: '#3a3560' })).toBe(true)
-  const leaves = (n: Node | string): string[] =>
-    typeof n === 'string' ? [] : [(n.children ?? []).filter((x): x is string => typeof x === 'string').join(''), ...(n.children ?? []).flatMap(leaves)]
-  const texts = leaves(tree.children?.[1] as Node).filter(t => t !== '')
-  const at = texts.findIndex(t => t === ' 🗸1 ')
-  expect(texts.slice(at, at + 9)).toEqual([' 🗸1 ', '━━', ' 🗸2 ', '━━', ' ▶3 ', '──', ' 4 ', '──', ' 5 '])
+test('pills: done dark green with a bold tick, current orange bold, upcoming grey, joined by connectors', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(5, 2) }))
+  expect(hasText(tree, /^ {2}1 $/, { backgroundColor: '#2d3a2a', color: '#b8d8a8' })).toBe(true)
+  expect(hasText(tree, new RegExp('^' + TICK + '$'), { bold: true })).toBe(true)
+  expect(hasText(tree, /^ ▶ 3 $/, { backgroundColor: '#D97757', color: '#1c0b06', bold: true })).toBe(true)
+  expect(hasText(tree, /^ 4 $/, { backgroundColor: '#2a2622', color: '#a39890' })).toBe(true)
+  expect(hasText(tree, /^━━$/, { color: '#7c9a6e' })).toBe(true)
+  expect(hasText(tree, /^──$/, { color: '#4a423a' })).toBe(true)
+  expect(hasText(tree, /^ ▶ 3 $/, { backgroundColor: '#ff3d9a' })).toBe(false)
+  await ui.unmount()
+})
+
+test('pills read tick, space, number and sit in order with no spaces between them', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(5, 2) }))
+  const line1 = (tree.children as Node[]).find(k => allText(k).includes('BAND-TEST')) as Node
+  expect(allText(line1)).toContain(' ' + TICK + ' 1 ━━ ' + TICK + ' 2 ━━ ▶ 3 ── 4 ── 5 ')
+  await ui.unmount()
+})
+
+test('a folded pill reads tick, space, first dash last', async ($, on) => {
+  const { ui } = await drawnWith($ as never, on as never, data({ prog: prog(10, 7), title: 'BILLING-SERVICE' }), props({ bodyColumns: 82 }))
+  expect(await ui.find({ type: 'Text', text: /1–\d/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /▶ 8/ })).toBeDefined()
   await ui.unmount()
 })
 
 test('the connector after the last pill is not drawn', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data({ prog: prog(2, 1) }))) as Ui
-  expect(JSON.stringify(await ui.drawn())).not.toContain('"──"')
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(2, 1) }))
+  expect(JSON.stringify(tree)).not.toContain('"──"')
   await ui.unmount()
 })
 
-test('counts and gauge: white count, cyan percent, lilac label, violet filled, dusk empty, white percent', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data({ ctx: { percent: 41, est: false, hint: false } }))) as Ui
-  const tree = await ui.drawn()
-  expect(hasText(tree, /3\/4/, { color: '#f2f2f2', bold: true })).toBe(true)
-  expect(hasText(tree, /75%/, { color: '#5ee7ff', bold: true })).toBe(true)
-  expect(hasText(tree, /memory/, { color: '#8d88aa' })).toBe(true)
-  expect(hasText(tree, /^▮{4}$/, { color: '#b48cff' })).toBe(true)
-  expect(hasText(tree, /^▯{6}$/, { color: '#3a3560' })).toBe(true)
-  expect(hasText(tree, /41%/, { color: '#f2f2f2' })).toBe(true)
-  expect(JSON.stringify(tree)).not.toContain('░')
-  expect(JSON.stringify(tree)).not.toContain('█')
+test('counts: bold cream count, bold sage percent, a muted separator, orange clock and cream estimate', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data())
+  expect(hasText(tree, /3\/4/, { color: '#f5efe6', bold: true })).toBe(true)
+  expect(hasText(tree, /75%/, { color: '#b8d8a8', bold: true })).toBe(true)
+  expect(hasText(tree, /·/, { color: '#a39890' })).toBe(true)
+  expect(hasText(tree, /^◷ $/, { color: '#D97757' })).toBe(true)
+  expect(hasText(tree, /~6m left/, { color: '#f5efe6' })).toBe(true)
   await ui.unmount()
 })
 
-test('the live card is a callout: no border, every line behind a cyan bar', async ($, on) => {
+test('with no estimate yet the text is muted, not cream', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(4, 0), leftText: 'estimate after task 1', nowText: 'running 1m' }))
+  expect(hasText(tree, /estimate after task 1/, { color: '#a39890' })).toBe(true)
+  expect(hasText(tree, /estimate after task 1/, { color: '#f5efe6' })).toBe(false)
+  expect(hasText(tree, /^◷ $/, { color: '#D97757' })).toBe(true)
+  expect(await ui.find({ type: 'Text', text: /running 1m/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('no estimate text means no clock and no separator', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(3, 3), leftText: null, nowText: null }))
+  expect(JSON.stringify(tree)).not.toContain('◷')
+  expect(hasText(tree, /^ {3}· {2}$/, {})).toBe(false)
+  await ui.unmount()
+})
+
+test('a custom clock glyph from display.md replaces the default', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ clock: '◔' }))
+  expect(hasText(tree, /^◔ $/, { color: '#D97757' })).toBe(true)
+  expect(JSON.stringify(tree)).not.toContain('◷')
+  await ui.unmount()
+})
+
+test('memory: muted label, peach filled and dusk empty separate rectangles, cream percent', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ ctx: { percent: 41, est: false, hint: false } }))
+  expect(hasText(tree, /memory/, { color: '#a39890' })).toBe(true)
+  expect(hasText(tree, /^▮{4}$/, { color: '#f4c7a1' })).toBe(true)
+  expect(hasText(tree, /^▯{6}$/, { color: '#3a332d' })).toBe(true)
+  expect(hasText(tree, /41%/, { color: '#f5efe6' })).toBe(true)
+  const json = JSON.stringify(tree)
+  expect(json).not.toContain('░')
+  expect(json).not.toContain('█')
+  await ui.unmount()
+})
+
+test('memory at 70 percent: filled cells and text turn orange, with the compact hint', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ ctx: { percent: 72, est: false, hint: true } }))
+  expect(hasText(tree, /^▮{7}$/, { color: '#D97757' })).toBe(true)
+  expect(hasText(tree, /^▯{3}$/, { color: '#3a332d' })).toBe(true)
+  expect(hasText(tree, /72%/, { color: '#D97757' })).toBe(true)
+  expect(hasText(tree, /— \/compact soon/, { color: '#D97757' })).toBe(true)
+  expect(hasText(tree, /^▮{7}$/, { color: '#f4c7a1' })).toBe(false)
+  await ui.unmount()
+})
+
+test('the callout: no border, an orange bar on every line, NOW and the task in the right colours', async ($, on) => {
   const agents = [
     agent('a', 'spine-implementer', 58000, { task: 4, tools: 3, last: 'Edit' }),
     agent('b', 'spine-implementer', 59000, { task: 3 }),
     agent('c', 'spine-task-reviewer', 60000, { task: 4, tools: 5, last: 'Read' }),
   ]
-  const ui = (await mountWith($ as never, on as never, data({ agents }))) as Ui
-  const tree = await ui.drawn()
-  expect(JSON.stringify(tree)).not.toContain('borderStyle')
-  expect(JSON.stringify(tree)).not.toContain('borderColor')
-  expect(JSON.stringify(tree).split('"▍ "').length - 1).toBe(4)
-  expect(hasText(tree, /^▍ $/, { color: '#2fb8d4' })).toBe(true)
-  expect(hasText(tree, /NOW {2}Task 4/, { color: '#ff3d9a', bold: true })).toBe(true)
-  expect(hasText(tree, /^ · $/, { color: '#7d79a0' })).toBe(true)
-  expect(hasText(tree, /Write the README section/, { color: '#f2f2f2' })).toBe(true)
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ agents }))
+  const json = JSON.stringify(tree)
+  expect(json).not.toContain('borderStyle')
+  expect(json).not.toContain('borderColor')
+  expect(json.split('"▍ "').length - 1).toBe(4)
+  expect(hasText(tree, /^▍ $/, { color: '#D97757' })).toBe(true)
+  expect(hasText(tree, /NOW {2}Task 4/, { color: '#D97757', bold: true })).toBe(true)
+  expect(hasText(tree, /^ · $/, { color: '#a39890' })).toBe(true)
+  expect(hasText(tree, /Write the README section/, { color: '#f5efe6' })).toBe(true)
   await ui.unmount()
 })
 
-test('agent rows: half-circle dot by type, white type, verb and last tool, cyan elapsed', async ($, on) => {
+test('the NOW line carries the running time and the time to go on its right, muted', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data())
+  expect(hasText(tree, /running 2m · ~4m to go/, { color: '#a39890' })).toBe(true)
+  const now = (tree.children as Node[]).find(k => allText(k).includes('NOW')) as Node
+  const text = allText(now)
+  expect(text.indexOf('Write the README section')).toBeLessThan(text.indexOf('running 2m'))
+  await ui.unmount()
+})
+
+test('the NOW line shows longer than usual when the status says so', async ($, on) => {
+  const a = await drawnWith($ as never, on as never, data({ nowText: 'running 9m · longer than usual' }))
+  expect(await a.ui.find({ type: 'Text', text: /running 9m · longer than usual/ })).toBeDefined()
+  await a.ui.unmount()
+})
+
+test('agent rows: dot by type, cream type, verb and last tool muted, sage elapsed', async ($, on) => {
   const agents = [
     agent('a', 'spine-implementer', 58000, { task: 4, tools: 3, last: 'Edit' }),
     agent('c', 'spine-task-reviewer', 60000, { task: 4, tools: 5, last: 'Read' }),
     agent('x', 'Explore', 61000, { task: 4 }),
   ]
-  const ui = (await mountWith($ as never, on as never, data({ agents }))) as Ui
-  const tree = await ui.drawn()
-  expect(hasText(tree, /^◐ $/, { color: '#ff3d9a' })).toBe(true)
-  expect(hasText(tree, /^◐ $/, { color: '#5ee7ff' })).toBe(true)
-  expect(hasText(tree, /^◐ $/, { color: '#cf70ff' })).toBe(true)
-  expect(hasText(tree, /implementer/, { color: '#f2f2f2' })).toBe(true)
-  expect(hasText(tree, /building · Edit ×3/, { color: '#8d88aa' })).toBe(true)
-  expect(hasText(tree, /checking · Read ×5/, { color: '#8d88aa' })).toBe(true)
-  expect(hasText(tree, /^42s$/, { color: '#5ee7ff' })).toBe(true)
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ agents }))
+  expect(hasText(tree, /^◐ $/, { color: '#D97757' })).toBe(true)
+  expect(hasText(tree, /^◐ $/, { color: '#b8d8a8' })).toBe(true)
+  expect(hasText(tree, /^◐ $/, { color: '#f4c7a1' })).toBe(true)
+  expect(hasText(tree, /implementer/, { color: '#f5efe6' })).toBe(true)
+  expect(hasText(tree, /building · Edit ×3/, { color: '#a39890' })).toBe(true)
+  expect(hasText(tree, /checking · Read ×5/, { color: '#a39890' })).toBe(true)
+  expect(hasText(tree, /^42s$/, { color: '#b8d8a8' })).toBe(true)
   await ui.unmount()
 })
 
 test('the also-running line is muted and sits behind the bar', async ($, on) => {
   const agents = [agent('a', 'spine-implementer', 58000, { task: 4 }), agent('b', 'spine-task-reviewer', 82000, { task: 3 })]
-  const ui = (await mountWith($ as never, on as never, data({ agents }))) as Ui
-  const tree = await ui.drawn()
-  expect(hasText(tree, /also running: /, { color: '#8d88aa' })).toBe(true)
-  expect(hasText(tree, /1 task-reviewer/, { color: '#8d88aa' })).toBe(true)
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ agents }))
+  expect(hasText(tree, /also running: /, { color: '#a39890' })).toBe(true)
+  expect(hasText(tree, /1 task-reviewer/, { color: '#a39890' })).toBe(true)
   await ui.unmount()
 })
 
-test('a custom tick from display.md replaces the default glyph', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data({ tick: '√' }))) as Ui
-  expect(await ui.find({ type: 'Text', text: /√1/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /🗸/ })).toBeUndefined()
-  await ui.unmount()
-})
-
-test('the card says NOW with the task and name, and lists agents on that task only', async ($, on) => {
+test('the card lists agents on that task only', async ($, on) => {
   const agents = [
     agent('a', 'spine-implementer', 58000, { task: 4, desc: 'Task 4: README', tools: 3, last: 'Edit' }),
     agent('b', 'spine-task-reviewer', 82000, { task: 3, desc: 'Task 3: review', tools: 5, last: 'Read' }),
@@ -189,7 +257,6 @@ test('stress: 10 tasks, 20 agents draw 3 rows and one grouped line', async ($, o
   ]
   const ui = (await mountWith($ as never, on as never, data({ prog: prog(10, 7, 'Add rate limits'), agents }), props({ maxRows: 14 }))) as Ui
   expect(await ui.find({ type: 'Text', text: /NOW {2}Task 8/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /limits d/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /1 implementer/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /15 task-reviewer/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /1 final-reviewer/ })).toBeDefined()
@@ -197,20 +264,9 @@ test('stress: 10 tasks, 20 agents draw 3 rows and one grouped line', async ($, o
 })
 
 test('a narrow card folds the oldest done pills into one', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data({ prog: prog(10, 7), planName: '2026-12-07-billing-service.md' }), props({ bodyColumns: 70 }))) as Ui
-  expect(await ui.find({ type: 'Text', text: /🗸1–\d/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /▶8/ })).toBeDefined()
-  await ui.unmount()
-})
-
-test('memory at 70 percent: filled cells and text turn hot pink, with the compact hint', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data({ ctx: { percent: 72, est: false, hint: true } }))) as Ui
-  const tree = await ui.drawn()
-  expect(hasText(tree, /^▮{7}$/, { color: '#ff3d9a' })).toBe(true)
-  expect(hasText(tree, /^▯{3}$/, { color: '#3a3560' })).toBe(true)
-  expect(hasText(tree, /72%/, { color: '#ff3d9a' })).toBe(true)
-  expect(hasText(tree, /— \/compact soon/, { color: '#ff3d9a' })).toBe(true)
-  expect(hasText(tree, /^▮{7}$/, { color: '#b48cff' })).toBe(false)
+  const ui = (await mountWith($ as never, on as never, data({ prog: prog(10, 7), title: 'BILLING-SERVICE' }), props({ bodyColumns: 100 }))) as Ui
+  expect(await ui.find({ type: 'Text', text: /1–\d/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /▶ 8/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -221,8 +277,9 @@ test('a short window falls back to the 3-line compact form with NOW and MEM', as
   expect(await ui.find({ type: 'Text', text: /Task 4/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /MEM/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /AGENTS/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /▶4/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /▶ 4|▶4/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /also running/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /running 2m/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -233,53 +290,63 @@ test('under 60 columns it is the one-line form', async ($, on) => {
   await ui.unmount()
 })
 
-test('all tasks done: a green all-done card', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data({ prog: prog(3, 3) }))) as Ui
-  expect(await ui.find({ type: 'Text', text: /🗸 all tasks done/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /NOW/ })).toBeUndefined()
+test('all tasks done: a green all-done line', async ($, on) => {
+  const ui = (await mountWith($ as never, on as never, data({ prog: prog(3, 3), leftText: null, nowText: null }))) as Ui
+  expect(await ui.find({ type: 'Text', text: new RegExp(TICK + ' all tasks done') })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /NOW {2}Task/ })).toBeUndefined()
   await ui.unmount()
 })
 
-test('ascii bar mode swaps the pill and card glyphs', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data({ g: pickGlyphs(true) }))) as Ui
-  expect(await ui.find({ type: 'Text', text: /\+1/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: />4/ })).toBeDefined()
-  expect(JSON.stringify(await ui.drawn())).not.toContain('▍')
-  expect(await ui.find({ type: 'Text', text: /🗸|▶/ })).toBeUndefined()
+test('ascii bar mode swaps the pill, bar, dot and gauge glyphs', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ g: pickGlyphs(true), agents: [agent('a', 'spine-implementer', 58000, { task: 4 })] }))
+  expect(await ui.find({ type: 'Text', text: /\+ 1/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: />\s4/ })).toBeDefined()
+  const json = JSON.stringify(tree)
+  expect(json).not.toContain('▍')
+  expect(json).not.toContain('▮')
+  expect(json).not.toContain('▯')
+  expect(json).not.toContain(TICK)
+  expect(json).not.toContain('◐')
   await ui.unmount()
 })
 
-test('the tick is one code point drawn in the pill text colour, and the pill is exactly as wide as its label plus padding', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data({ prog: prog(12, 11) }), props({ bodyColumns: 200 }))) as Ui
-  const tree = await ui.drawn()
-  expect(hasText(tree, new RegExp(TICK + '1 '), { color: '#7ff0e6', backgroundColor: '#0f4a4f' })).toBe(true)
-  const pillTexts: string[] = []
+test('a custom tick from display.md replaces the default glyph', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ tick: '√' }))
+  expect(hasText(tree, /^√$/, { bold: true })).toBe(true)
+  expect(JSON.stringify(tree)).not.toContain(TICK)
+  await ui.unmount()
+})
+
+test('the tick is one code point and each pill is its label plus one padding cell either side', async ($, on) => {
+  const { ui, tree } = await drawnWith($ as never, on as never, data({ prog: prog(12, 11) }), props({ bodyColumns: 200 }))
+  const pills: string[] = []
   const walk = (n: Node | string) => {
     if (typeof n === 'string') return
-    if (n.type === 'Text' && n.props?.backgroundColor !== undefined) pillTexts.push((n.children ?? []).filter((x): x is string => typeof x === 'string').join(''))
+    if (n.type === 'Text' && n.props?.backgroundColor !== undefined) pills.push(allText(n))
     ;(n.children ?? []).forEach(walk)
   }
   walk(tree)
-  expect(pillTexts.length).toBe(12)
-  for (const t of pillTexts) {
+  expect(pills.length).toBe(12)
+  for (const t of pills) {
     const label = t.trim()
-    // one code point per tick, one per digit or arrow: cells == code points, plus one padding cell either side
     expect([...t].length).toBe([...label].length + 2)
-    if (label.startsWith(TICK)) expect([...label.slice(TICK.length)].every(c => c >= '0' && c <= '9')).toBe(true)
+    if (label.startsWith(TICK)) {
+      expect([...TICK].length).toBe(1)
+      expect(label.slice(TICK.length)).toMatch(/^ \d+$/)
+    }
   }
   await ui.unmount()
 })
 
 test('a blank line sits above the band and another between line 1 and the callout', async ($, on) => {
-  const ui = (await mountWith($ as never, on as never, data(), props({ maxRows: 12 }))) as Ui
-  const tree = await ui.drawn()
+  const { ui, tree } = await drawnWith($ as never, on as never, data(), props({ maxRows: 12 }))
   const kids = tree.children as Node[]
-  const own = (n: Node) => (n.children ?? []).filter((x): x is string => typeof x === 'string').join('')
   expect(kids.length).toBe(4)
-  expect(own(kids[0] as Node).trim()).toBe('')
-  expect(JSON.stringify(kids[1])).toContain('SPINE'.slice(0, 0) + 'Demo plan')
-  expect(own(kids[2] as Node).trim()).toBe('')
-  expect(JSON.stringify(kids[3])).toContain('NOW')
+  expect(allText(kids[0] as Node).trim()).toBe('')
+  expect(allText(kids[1] as Node)).toContain('BAND-TEST')
+  expect(allText(kids[2] as Node).trim()).toBe('')
+  expect(allText(kids[3] as Node)).toContain('NOW')
+  expect(hasBox(tree, { borderStyle: 'round' })).toBe(false)
   await ui.unmount()
 })
 
@@ -287,7 +354,7 @@ const shape = async ($: never, on: never, maxRows: number) => {
   const ui = (await mountWith($, on, data(), props({ maxRows }))) as Ui
   const kids = (await ui.drawn()).children as Node[]
   await ui.unmount()
-  return kids.map(k => (JSON.stringify(k).includes('NOW') ? 'callout' : JSON.stringify(k).includes('Demo plan') ? 'line1' : 'blank'))
+  return kids.map(k => (allText(k).includes('NOW') ? 'callout' : allText(k).includes('BAND-TEST') ? 'line1' : 'blank'))
 }
 
 // No agents here, so the callout is the NOW line alone and 2 rows is the card with no blank lines.

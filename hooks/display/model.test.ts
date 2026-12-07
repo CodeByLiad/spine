@@ -9,6 +9,7 @@ import {
   newestPlan,
   parseBarMode,
   parseDisplay,
+  parseClock,
   parseTick,
   parseLedgerDone,
   parseTasks,
@@ -202,4 +203,11 @@ test('parseTick: a one or two character override, last valid line wins, else nul
   expect(parseTick(['tick: ✓', 'tick: √'].join(String.fromCharCode(10)))).toBe('√')
   expect(parseTick('tick: toolong')).toBeNull()
   expect(parseTick('progress: off')).toBeNull()
+})
+
+test('parseClock: same one or two character override for the estimate icon', async () => {
+  expect(parseClock('')).toBeNull()
+  expect(parseClock('clock: ◔')).toBe('◔')
+  expect(parseClock('tick: v')).toBeNull()
+  expect(parseClock(['clock: a', 'clock: b'].join(String.fromCharCode(10)))).toBe('b')
 })

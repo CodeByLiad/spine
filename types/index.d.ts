@@ -11,6 +11,9 @@ declare module 'claude-code' {
       tick: number
       barMode: string
       tickGlyph: string | null
+      clockGlyph: string | null
+      title: string
+      timing: { finishes: Record<number, number>; bases: Record<number, number>; seen: { n: number; at: number } | null }
       economy: { dropEffort: boolean }
       context: { percent?: number; tokens?: number; window: number } | null
       lastTurn: { input: number; window: number } | null

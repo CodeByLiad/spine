@@ -31,6 +31,16 @@ export function stripTask(description: string): string {
   return description.replace(TASK_LABEL, '').trim()
 }
 
+const TITLE_MAX = 20
+
+// The title on line 1: the project folder's name, upper-case, clipped at 20 characters with an ellipsis.
+export function projectTitle(path: string): string {
+  const name = (path.split(/[\\/]+/).filter(Boolean).pop() ?? '').toUpperCase()
+  if (name === '') return 'SPINE'
+  const chars = [...name]
+  return chars.length <= TITLE_MAX ? name : chars.slice(0, TITLE_MAX - 1).join('') + '…'
+}
+
 export const shortType = (type: string): string => type.replace(/^spine-/, '')
 
 // Pill width is its label plus one space of padding either side.
@@ -39,18 +49,18 @@ const width = (label: string) => [...label].length + 2
 const total = (pills: readonly Pill[]) => pills.reduce((sum, p) => sum + width(p.label), 0) + 2 * Math.max(0, pills.length - 1)
 
 function pillOf(item: Item, activeN: number | null): Pill {
-  if (item.done) return { label: `${TICK}${item.n}`, state: 'done' }
-  return item.n === activeN ? { label: `▶${item.n}`, state: 'now' } : { label: String(item.n), state: 'next' }
+  if (item.done) return { label: `${TICK} ${item.n}`, state: 'done' }
+  return item.n === activeN ? { label: `▶ ${item.n}`, state: 'now' } : { label: String(item.n), state: 'next' }
 }
 
-// One pill per task. Too wide: the oldest done pills fold into one `✔a–b`, as few as fit; still too wide:
+// One pill per task. Too wide: the oldest done pills fold into one `🗸 a–b`, as few as fit; still too wide:
 // the tail after the current task becomes `+N`. The current pill is never dropped.
 export function foldPills(items: readonly Item[], activeN: number | null, budget: number): Pill[] {
   const all = items.map(i => pillOf(i, activeN))
   if (total(all) <= budget) return all
   let lead = 0
   while (lead < items.length && items[lead]?.done) lead++
-  const folded = (k: number): Pill[] => [{ label: `${TICK}${items[0]?.n}–${items[k - 1]?.n}`, state: 'done' as const }, ...all.slice(k)]
+  const folded = (k: number): Pill[] => [{ label: `${TICK} ${items[0]?.n}–${items[k - 1]?.n}`, state: 'done' as const }, ...all.slice(k)]
   for (let k = 2; k <= lead; k++) if (total(folded(k)) <= budget) return folded(k)
   const base = lead >= 2 ? folded(lead) : all
   const at = base.findIndex(p => p.state === 'now')
@@ -107,10 +117,10 @@ export function memGauge(percent: number): { filled: number; cells: number; isHo
   return { filled: Math.round(p / 10), cells: 10, isHot: p >= 70 }
 }
 
-// Implementers pink, reviewers cyan, everything else violet.
+// Implementers orange, reviewers sage, everything else peach.
 export function typeColor(type: string): string {
-  if (type === 'spine-implementer') return PAL.hot
-  return /reviewer$/.test(type) ? PAL.cyan : PAL.purple
+  if (type === 'spine-implementer') return PAL.orange
+  return /reviewer$/.test(type) ? PAL.sage : PAL.peach
 }
 
 export function verbOf(type: string): string {
