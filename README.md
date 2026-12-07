@@ -201,7 +201,7 @@ It runs inside the display module (`hooks.json` allows one module per plugin) an
   hidden even when not in `.env`: Anthropic and OpenAI-style `sk-` keys, GitHub tokens, AWS key ids,
   Slack tokens, Google API keys, JWTs, private-key blocks, `Bearer` tokens, and the value in any
   `...KEY/TOKEN/SECRET/PASSWORD = value` line. Mod API 2.1.302 has no `$.session.redact`, so
-  these are Spine's own patterns; it does not use `$.session.redact` where it does not exist.
+  these are Spine's own patterns.
 - **Blocks:** Read, Write and Edit of a `.env` file; `git add` naming a `.env` file; `git add .`/`-A`/`-u`
   and `git commit -a` while a `.env` exists that `git check-ignore` does not cover; a `git commit`
   with a `.env` file staged; `git add` hidden in `$(...)`, backticks, `eval` or `sh -c`.
