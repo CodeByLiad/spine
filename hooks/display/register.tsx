@@ -1,6 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
+import { callTool, loadSecrets, promptFailure, submitPrompt, toolFailure } from '../secret-box/register'
 import {
   type ContextReading,
   type LastTurn,
@@ -133,6 +134,7 @@ async function reconcile($: Dollar) {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    await loadSecrets($)
     await refresh($)
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -145,17 +147,21 @@ export const register: Register = on => {
       own.isSimpleTurn = verdict.isSimple && (await read($, economy)).dropEffort
       $.ui.log(`spine economy: prompt ${verdict.reason}; effort drop ${own.isSimpleTurn ? 'armed' : 'off'}`, { to: 'debug' })
     }
-    return next(e)
-  }).catch(($, e, next) => next(e))
+    return submitPrompt($, e, next)
+  }).catch(() => promptFailure)
 
-  on('tool.call', async ($, e, next) => {
-    const agent = (e as { agentId?: string }).agentId
-    if (agent !== undefined) await update($, rows, list => (list.some(r => r.id === agent) ? touchRow(list, agent, e.tool) : list))
-    const ran = await next(e)
-    const path = (e as { file_path?: string }).file_path
-    if (WATCHED_TOOLS.has(e.tool) && (path === undefined || WATCHED_PATH.test(path))) await refresh($)
-    return ran
-  }).catch(($, e, next) => next(e))
+  // The secret box wraps the whole call: it can refuse before anything runs and redacts what comes back.
+  // Its failure mode is closed, so a failing handler here denies rather than letting the call through.
+  on('tool.call', ($, e, next) =>
+    callTool($, e, async ev => {
+      const agent = (ev as { agentId?: string }).agentId
+      if (agent !== undefined) await update($, rows, list => (list.some(r => r.id === agent) ? touchRow(list, agent, ev.tool) : list))
+      const ran = await next(ev)
+      const path = (ev as { file_path?: string }).file_path
+      if (WATCHED_TOOLS.has(ev.tool) && (path === undefined || WATCHED_PATH.test(path))) await refresh($)
+      return ran
+    }),
+  ).catch(($, e, next) => toolFailure(next.called))
 
   on('agent.spawn', async ($, e, next) => {
     const spawned = await next(e)

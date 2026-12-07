@@ -189,6 +189,32 @@ which the Assert Gate hashes.) There is no slash command to show or hide it.
   `claude plugin test` passes. Older versions are untested, and so is what they do with the
   `modules` entry.
 
+## Secret box
+
+A fallback, not a masked input box: Claude never sees a `.env` value, and Spine blocks the ways one could leak.
+Claude asks you for a variable **name**; you put the value in `.env` yourself; Claude gets the placeholder
+`[secret:NAME]` and writes code that reads the variable. The working rule is `skills/secret-box`.
+It runs inside the display module (`hooks.json` allows one module per plugin) and has no off switch.
+
+- **Redacts tool output and your prompts.** Every value in `.env` and `.env.*` (not `.example`,
+  `.sample`, `.template`) of 6+ characters becomes `[secret:NAME]`. Well-known token shapes are
+  hidden even when not in `.env`: Anthropic and OpenAI-style `sk-` keys, GitHub tokens, AWS key ids,
+  Slack tokens, Google API keys, JWTs, private-key blocks, `Bearer` tokens, and the value in any
+  `...KEY/TOKEN/SECRET/PASSWORD = value` line. Mod API 2.1.302 has no `$.session.redact`, so
+  these are Spine's own patterns; it does not use `$.session.redact` where it does not exist.
+- **Blocks:** Read, Write and Edit of a `.env` file; `git add` naming a `.env` file; `git add .`/`-A`/`-u`
+  and `git commit -a` while a `.env` exists that `git check-ignore` does not cover; a `git commit`
+  with a `.env` file staged; `git add` hidden in `$(...)`, backticks, `eval` or `sh -c`.
+- **Fails closed.** A check that errors withholds the tool result, drops the prompt, or blocks the
+  call. Oversized output is cut and a too-deeply nested result is withheld, never passed unscanned.
+
+**Known limits.** It cannot see a secret it has no value or shape for (a short or oddly formatted
+password not in `.env`). It does not stop Bash from writing a `.env` (`echo X=1 > .env`) or reading it
+under another name. Redaction covers tool results and prompts, not file content already in the
+transcript before the mod loaded, and a value the user types after a Claude question is a prompt:
+it is redacted before the model reads it, but it is still typed into the terminal. Rotate any secret
+that was pasted.
+
 ## Philosophy
 
 - **AI drafts, humans decide** — and the human must be capable of verifying, not just

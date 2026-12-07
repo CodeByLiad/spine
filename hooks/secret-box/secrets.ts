@@ -1,0 +1,119 @@
+// Pure core of the secret box: .env parsing, redaction, and the git guard. No engine calls, so it is unit-tested directly.
+// Every limit below fails closed: oversized or too-deep input is cut or replaced, never passed through unscanned.
+
+export type Secrets = Map<string, string>
+
+const MAX_ENV_TEXT = 1 << 20
+const MAX_ENV_LINES = 5000
+const MAX_VALUE = 4096
+const MIN_VALUE = 6
+const MAX_STRING = 1 << 20
+const MAX_DEPTH = 32
+const NOT_SECRET = /^(true|false|null|undefined|none)$/i
+const ENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/
+
+// value -> NAME for every sizeable value in a .env file.
+export function parseEnv(text: string): Secrets {
+  const secrets: Secrets = new Map()
+  for (const raw of text.slice(0, MAX_ENV_TEXT).split('\n', MAX_ENV_LINES)) {
+    const m = ENV_LINE.exec(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
+    if (!m) continue
+    let value = m[2].trim()
+    const quote = value[0]
+    if ((quote === '"' || quote === "'") && value.lastIndexOf(quote) > 0) value = value.slice(1, value.lastIndexOf(quote))
+    if (value.length < MIN_VALUE || value.length > MAX_VALUE || NOT_SECRET.test(value)) continue
+    if (!secrets.has(value)) secrets.set(value, m[1])
+  }
+  return secrets
+}
+
+const PLACEHOLDER = '[secret:redacted]'
+const SHAPES: RegExp[] = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+  /\bsk-ant-[A-Za-z0-9_-]{20,}/g,
+  /\bsk-[A-Za-z0-9]{32,}/g,
+  /\bgithub_pat_[A-Za-z0-9_]{30,}/g,
+  /\bgh[pousr]_[A-Za-z0-9]{30,}/g,
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
+  /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,
+  /\bAIza[0-9A-Za-z_-]{35}/g,
+  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+]
+const BEARER = /\b(Bearer\s+)(?!\[secret:)[A-Za-z0-9._~+/=-]{20,}/g
+// No left context on purpose: a leading `[A-Za-z0-9_]*` would make a long alphanumeric run quadratic.
+const NAMED_VALUE = /(KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD)([A-Za-z0-9_]*)(["']?\s*[=:]\s*["']?)(?!\[secret:)([^\s"'`,;]{8,})/gi
+
+export function redactText(text: string, secrets: Secrets): string {
+  let out = text.length > MAX_STRING ? text.slice(0, MAX_STRING) + '\n[secret box: output cut here]' : text
+  // Longest first, so a value that contains a shorter value is hidden whole.
+  for (const [value, name] of [...secrets].sort((a, b) => b[0].length - a[0].length)) {
+    if (out.includes(value)) out = out.split(value).join(`[secret:${name}]`)
+  }
+  for (const shape of SHAPES) out = out.replace(shape, PLACEHOLDER)
+  out = out.replace(BEARER, `$1${PLACEHOLDER}`)
+  // A match that starts right after `[` is one of our own `[secret:NAME]` placeholders: leave it.
+  return out.replace(NAMED_VALUE, (m, k: string, rest: string, sep: string, _v: string, at: number, whole: string) =>
+    whole[at - 1] === '[' ? m : `${k}${rest}${sep}${PLACEHOLDER}`,
+  )
+}
+
+// Strings anywhere in a value are redacted; the shape stays. A subtree past the depth cap is replaced whole.
+export function redactDeep(value: unknown, secrets: Secrets, depth = 0): unknown {
+  if (typeof value === 'string') return redactText(value, secrets)
+  if (value === null || typeof value !== 'object') return value
+  if (depth >= MAX_DEPTH) return '[secret box: nested too deep, withheld]'
+  if (Array.isArray(value)) return value.map(v => redactDeep(v, secrets, depth + 1))
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value)) out[k] = redactDeep(v, secrets, depth + 1)
+  return out
+}
+
+const TEMPLATE = /(example|sample|template|dist|defaults?)$/i
+
+export function isEnvPath(path: string): boolean {
+  const base = (path.split(/[\/]/).pop() ?? '').toLowerCase()
+  if (TEMPLATE.test(base)) return false
+  return base === '.env' || base.startsWith('.env.') || base.endsWith('.env')
+}
+
+const SEGMENT = /[;&|\n]+/
+const GIT_OPTS_WITH_ARG = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path'])
+const SHELLS = new Set(['eval', 'sh', 'bash', 'zsh', 'cmd', 'cmd.exe', 'powershell', 'powershell.exe', 'pwsh', 'pwsh.exe'])
+const BROAD_ADD = /^(\.|\*|-[A-Za-z]*[Au][A-Za-z]*|--all|--update)$/
+const COMMIT_ALL = /^(--all|-[A-Za-z]*a[A-Za-z]*)$/
+
+function tokens(segment: string): string[] {
+  return [...segment.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(m => m[1] ?? m[2] ?? m[3] ?? '')
+}
+
+const deny = (why: string) =>
+  `SECRET BOX BLOCKED this command: ${why} Keep .env out of git: add it to .gitignore and stage files by name. (Fail closed: when unsure, it blocks.)`
+
+// A deny reason for a Bash command that could put a .env file into git, else null.
+export function guardCommand(command: string, ctx: { envExists: boolean; isIgnored: boolean }): string | null {
+  for (const segment of command.split(SEGMENT)) {
+    const t = tokens(segment)
+    const first = (t[0] ?? '').split(/[\/]/).pop() ?? ''
+    const gitAt = t.findIndex(x => /^git(\.exe)?$/i.test(x.split(/[\/]/).pop() ?? ''))
+    if (SHELLS.has(first.toLowerCase()) && /\bgit\b/.test(segment) && /\b(add|commit)\b/.test(segment)) {
+      return deny('git add/commit is wrapped in a shell or eval, so the files it stages cannot be checked.')
+    }
+    if (gitAt < 0) continue
+    let i = gitAt + 1
+    while (i < t.length && (t[i] ?? '').startsWith('-')) i += GIT_OPTS_WITH_ARG.has(t[i] ?? '') ? 2 : 1
+    const sub = t[i]
+    const args = t.slice(i + 1)
+    if (sub === 'add') {
+      if (/\$\(|`/.test(segment)) return deny('git add uses command substitution, so the files it stages cannot be checked.')
+      if (args.some(a => !a.startsWith('-') && isEnvPath(a))) return deny('this stages a .env file.')
+      if (ctx.envExists && !ctx.isIgnored && args.some(a => BROAD_ADD.test(a))) {
+        return deny('this stages everything while a .env file exists that .gitignore does not cover.')
+      }
+    } else if (sub === 'commit') {
+      if (ctx.envExists && !ctx.isIgnored && args.some(a => COMMIT_ALL.test(a))) {
+        return deny('commit -a stages tracked changes while a .env file exists that .gitignore does not cover.')
+      }
+    }
+  }
+  return null
+}
