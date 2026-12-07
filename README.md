@@ -122,16 +122,16 @@ A read-only band above the prompt. It observes Spine and changes none of it: no 
 workflow or ledger format is touched. It lives in `hooks/display/` and loads through the
 `modules` entry in `hooks/hooks.json`.
 
-**It shows** (Stepper + live card):
-- **Line 1:** `◆ SPINE`, the plan name, one numbered pill per task (done green `✓N`, current amber `▶N`,
-  upcoming grey `N`), `done/total` with the percent, then `memory` with a 10-cell gauge and its percent.
-  When the pills do not fit the width, the oldest done ones fold into one pill (`✓1–6`), then the tail
-  becomes `+N`. The current pill always stays.
-- **The card** under it, with an amber rounded border: `▶ NOW  Task N · <name>`, then up to 3 rows for the
-  agents working on that task (dot, agent type, what it is doing with the last tool and a count, elapsed;
-  longest-running first), then one dim line `also running: 14 task-reviewer · 3 implementer · ... ·
-  /tasks to see all`, grouped by type and only when other agents run. An agent belongs to a task when
-  its Agent-tool description contains `Task N`; otherwise it counts only in the grouped line.
+**It shows** (Connected stepper + callout, Neon colours):
+- **Line 1:** `◆ SPINE` as a per-letter gradient, the plan name, one numbered pill per task joined by connectors
+  (done teal `✔N` joined by `━━`, current hot-pink `▶N`, upcoming dusk `N` joined by `──`), `done/total` with
+  the percent, then `memory` with a 10-cell gauge and its percent. When the pills do not fit the width, the
+  oldest done ones fold into one pill (`✔1–6`), then the tail becomes `+N`. The current pill always stays.
+- **The callout** under it: no border, every line starts with a cyan `▍`. First line `NOW  Task N · <name>`,
+  then up to 3 rows for the agents working on that task (`◐`, agent type, `building`/`checking` and the last
+  tool with a count, elapsed; longest-running first), then one muted line `also running: 14 task-reviewer ·
+  3 implementer · ... · /tasks to see all`, grouped by type and only when other agents run. An agent belongs
+  to a task when its Agent-tool description contains `Task N`; otherwise it counts only in the grouped line.
 - **Short window:** a 3-line form (segment track with `▶N`, a `NOW` line, `MEM` plus grouped `AGENTS`).
   **Under 60 columns:** one line. Hidden when there is nothing to show.
 - If the band is hidden, click "plugin panel hidden" or press Ctrl+X Ctrl+A to bring it back.
@@ -187,10 +187,12 @@ which the Assert Gate hashes.) There is no slash command to show or hide it.
   `bar: ascii` in `.spine/display.md` (`# - >`). Values: `auto | blocks | ascii`; `auto` is blocks.
   A mod cannot detect the terminal: `$.env.get("WT_SESSION")` returns `undefined` even in Windows
   Terminal, so there is no automatic fallback.
-- Colours are fixed hex values (`hooks/display/palette.ts`), tuned for a dark terminal. The mod API cannot
-  tell a light theme from a dark one, so there is no light variant. Every state also has a glyph or text
-  marker, and pills use a text background colour (`backgroundColor`), which 2.1.302 supports. The pill tick
-  is `✔` (U+2714); `✓` (U+2713) drew as a square-root sign in Cascadia.
+- Colours are fixed hex values (the Neon palette in `hooks/display/palette.ts`), tuned for a dark terminal.
+  The mod API cannot tell a light theme from a dark one, so there is no light variant. Every state also has a
+  glyph or text marker, and pills use a text background colour (`backgroundColor`), which 2.1.302 supports.
+- The pill tick is `✔` (U+2714). `✓` (U+2713) drew as a square-root sign in Cascadia. A mod cannot test what a
+  font draws, so if your font shows `✔` badly, put `tick: ✓` (any one or two characters, e.g. `tick: v`) in
+  `.spine/display.md`.
 - Tested on Claude Code 2.1.302: the mod loads next to Spine's gates and start-up hook, and
   `claude plugin test` passes. Older versions are untested, and so is what they do with the
   `modules` entry.

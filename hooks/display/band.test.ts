@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { chooseLayout, countByType, foldPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
+import { chooseLayout, countByType, verbOf, foldPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
 
 const items = (n: number, doneUpTo: number) => Array.from({ length: n }, (_, i) => ({ n: i + 1, done: i + 1 <= doneUpTo }))
 const labels = (p: { label: string }[]) => p.map(x => x.label)
@@ -45,13 +45,14 @@ test('foldPills: pills are labelled ✔N, ▶N and N', async () => {
 })
 
 test('foldPills: the oldest done pills fold into one, only as far as needed', async () => {
-  // full width is 39; the fewest folded pills that fit 30 is four
-  expect(labels(foldPills(items(10, 7), 8, 30))).toEqual(['✔1–4', '✔5', '✔6', '✔7', '▶8', '9', '10'])
-  expect(labels(foldPills(items(10, 7), 8, 38))[0]).toBe('✔1–2')
+  // pills are joined by 2-cell connectors: full width is 57, each extra folded pill saves 6
+  expect(labels(foldPills(items(10, 7), 8, 30))).toEqual(['✔1–6', '✔7', '▶8', '9', '10'])
+  expect(labels(foldPills(items(10, 7), 8, 56))[0]).toBe('✔1–2')
+  expect(labels(foldPills(items(10, 7), 8, 57)).length).toBe(10)
 })
 
 test('foldPills: still too wide, the upcoming tail becomes +N', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 14))).toEqual(['✔1–7', '▶8', '+2'])
+  expect(labels(foldPills(items(10, 7), 8, 18))).toEqual(['✔1–7', '▶8', '+2'])
 })
 
 test('foldPills: never drops the current pill, even when nothing fits', async () => {
@@ -59,7 +60,7 @@ test('foldPills: never drops the current pill, even when nothing fits', async ()
 })
 
 test('foldPills: one done pill never folds, and a finished plan folds to one pill', async () => {
-  expect(labels(foldPills(items(3, 1), 2, 12))).toEqual(['✔1', '▶2', '3'])
+  expect(labels(foldPills(items(3, 1), 2, 15))).toEqual(['✔1', '▶2', '3'])
   expect(labels(foldPills(items(3, 1), 2, 9))).toEqual(['✔1', '▶2'])
   expect(labels(foldPills(items(6, 6), null, 8))).toEqual(['✔1–6'])
   expect(labels(foldPills(items(3, 3), null, 100))).toEqual(['✔1', '✔2', '✔3'])
@@ -72,7 +73,7 @@ test('foldPills: only the leading run of done tasks folds', async () => {
     { n: 3, done: false },
     { n: 4, done: true },
   ]
-  expect(labels(foldPills(mixed, 3, 14))).toEqual(['✔1–2', '▶3', '✔4'])
+  expect(labels(foldPills(mixed, 3, 18))).toEqual(['✔1–2', '▶3', '✔4'])
 })
 
 test('foldPills: an empty plan is no pills', async () => {
@@ -167,10 +168,20 @@ test('memGauge fills ten cells, and is hot from 70 percent', async () => {
   expect(memGauge(250).filled).toBe(10)
 })
 
-test('typeColor gives each Spine agent its own theme colour and a default', async () => {
-  const c = ['spine-implementer', 'spine-task-reviewer', 'spine-final-reviewer', 'spine-fix'].map(typeColor)
-  expect(new Set(c).size).toBe(4)
-  expect(typeColor('Explore')).toBe('text')
+test('typeColor: implementer pink, reviewers cyan, everything else violet', async () => {
+  expect(typeColor('spine-implementer')).toBe('#ff3d9a')
+  expect(typeColor('spine-task-reviewer')).toBe('#5ee7ff')
+  expect(typeColor('spine-final-reviewer')).toBe('#5ee7ff')
+  expect(typeColor('spine-fix')).toBe('#cf70ff')
+  expect(typeColor('Explore')).toBe('#cf70ff')
+})
+
+test('verbOf says what each Spine agent is doing', async () => {
+  expect(verbOf('spine-implementer')).toBe('building')
+  expect(verbOf('spine-task-reviewer')).toBe('checking')
+  expect(verbOf('spine-final-reviewer')).toBe('checking')
+  expect(verbOf('spine-fix')).toBe('fixing')
+  expect(verbOf('Explore')).toBe('working')
 })
 
 test('countByType counts every agent by short type, biggest group first', async () => {

@@ -45,7 +45,7 @@ test('auto bar mode draws block glyphs on a terminal with no environment hints',
   on('agent.spawn', () => ({ model: 'm', agentId: 'agent-0' }))
   await spawnMany($ as never, 1)
   const ui = await $.ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
-  expect(await ui.find({ type: 'Text', text: /●/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /◐/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -135,7 +135,7 @@ test('agent row: task label stripped, last tool with count, no "1 tools"', async
   await $.agent.spawn({ prompt: 'p', subagentType: 'spine-implementer', description: 'Task 3: parser' })
   await ($ as never as { tool: { call: (i: never) => Promise<unknown> } }).tool.call({ tool: 'Bash', tool_use_id: 'u1', agentId: 'ag1', command: 'ls' } as never)
   const ui = await $.ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
-  expect(await ui.find({ type: 'Text', text: /parser · Bash ×1/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /building · Bash ×1/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /1 tools/ })).toBeUndefined()
   await ui.unmount()
 })

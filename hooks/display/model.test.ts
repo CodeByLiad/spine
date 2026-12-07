@@ -9,6 +9,7 @@ import {
   newestPlan,
   parseBarMode,
   parseDisplay,
+  parseTick,
   parseLedgerDone,
   parseTasks,
   pickGlyphs,
@@ -192,4 +193,13 @@ test('clip shortens to a width with an ellipsis and keeps short text whole', asy
   expect(clip('abc', 1)).toBe('…')
   expect(clip('  spaced   out  ', 20)).toBe('spaced out')
   expect(clip('line\nbreak', 20)).toBe('line break')
+})
+
+test('parseTick: a one or two character override, last valid line wins, else null', async () => {
+  expect(parseTick('')).toBeNull()
+  expect(parseTick('tick: ✓')).toBe('✓')
+  expect(parseTick('tick = v')).toBe('v')
+  expect(parseTick(['tick: ✓', 'tick: √'].join(String.fromCharCode(10)))).toBe('√')
+  expect(parseTick('tick: toolong')).toBeNull()
+  expect(parseTick('progress: off')).toBeNull()
 })

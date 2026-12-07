@@ -16,6 +16,7 @@ import {
   newestPlan,
   parseBarMode,
   parseDisplay,
+  parseTick,
   removeRow,
   touchRow,
 } from './model'
@@ -32,6 +33,7 @@ const progress = atom({ plugin: 'spine', key: 'progress' } as const, null)
 const planName = atom({ plugin: 'spine', key: 'planName' } as const, null)
 const rows = atom({ plugin: 'spine', key: 'rows' } as const, [])
 const sections = atom({ plugin: 'spine', key: 'sections' } as const, { progress: true, economy: true, monitor: true })
+const tickGlyph = atom({ plugin: 'spine', key: 'tickGlyph' } as const, null)
 const barMode = atom({ plugin: 'spine', key: 'barMode' } as const, 'auto')
 const tick = atom({ plugin: 'spine', key: 'tick' } as const, 0)
 const economy = atom({ plugin: 'spine', key: 'economy' } as const, { dropEffort: true })
@@ -39,6 +41,8 @@ const context = atom({ plugin: 'spine', key: 'context' } as const, null)
 const lastTurn = atom({ plugin: 'spine', key: 'lastTurn' } as const, null)
 
 type Dollar = EngineInterface
+
+const tickField = (tick: string | null) => (tick === null ? {} : { tick })
 
 const taskField = (text: string) => {
   const task = taskOf(text)
@@ -74,6 +78,7 @@ async function refreshOnce($: Dollar) {
   await update($, planName, () => name)
   await update($, sections, () => parseDisplay(displayText))
   await update($, barMode, () => parseBarMode(displayText))
+  await update($, tickGlyph, () => parseTick(displayText))
   await update($, economy, () => parseEconomy(displayText))
 }
 
@@ -216,6 +221,7 @@ export const register: Register = on => {
       ctx,
       g: glyphsFor((await read($, barMode)) as BarMode),
       now: await $.clock.now(),
+      ...tickField(await read($, tickGlyph)),
     })
   }).catch(($, e, next) => next(e))
 }

@@ -150,3 +150,15 @@ export function parseBarMode(text: string): BarMode {
 export function glyphsFor(mode: BarMode): Glyphs {
   return pickGlyphs(mode === 'ascii')
 }
+
+const TICK_LINE = /^\s*tick\s*[:=]\s*(\S{1,2})\s*$/i
+
+// .spine/display.md `tick: <glyph>` swaps the pill tick for a font that draws another one better; the last valid line wins.
+export function parseTick(text: string): string | null {
+  let tick: string | null = null
+  for (const line of lines(text)) {
+    const m = TICK_LINE.exec(line)
+    if (m) tick = m[1]
+  }
+  return tick
+}

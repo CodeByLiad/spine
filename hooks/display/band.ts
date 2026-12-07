@@ -34,7 +34,8 @@ export const shortType = (type: string): string => type.replace(/^spine-/, '')
 
 // Pill width is its label plus one space of padding either side.
 const width = (label: string) => [...label].length + 2
-const total = (pills: readonly Pill[]) => pills.reduce((sum, p) => sum + width(p.label), 0)
+// Pills are joined by a 2-cell connector, none after the last.
+const total = (pills: readonly Pill[]) => pills.reduce((sum, p) => sum + width(p.label), 0) + 2 * Math.max(0, pills.length - 1)
 
 function pillOf(item: Item, activeN: number | null): Pill {
   if (item.done) return { label: `${TICK}${item.n}`, state: 'done' }
@@ -97,11 +98,14 @@ export function memGauge(percent: number): { filled: number; cells: number; isHo
   return { filled: Math.round(p / 10), cells: 10, isHot: p >= 70 }
 }
 
-const TYPE_COLORS: Record<string, string> = {
-  'spine-implementer': PAL.amber,
-  'spine-task-reviewer': PAL.cyan,
-  'spine-final-reviewer': PAL.pink,
-  'spine-fix': PAL.red,
+// Implementers pink, reviewers cyan, everything else violet.
+export function typeColor(type: string): string {
+  if (type === 'spine-implementer') return PAL.hot
+  return /reviewer$/.test(type) ? PAL.cyan : PAL.purple
 }
 
-export const typeColor = (type: string): string => TYPE_COLORS[type] ?? 'text'
+export function verbOf(type: string): string {
+  if (type === 'spine-implementer') return 'building'
+  if (/reviewer$/.test(type)) return 'checking'
+  return type === 'spine-fix' ? 'fixing' : 'working'
+}

@@ -10,6 +10,7 @@ declare module 'claude-code' {
       sections: { progress: boolean; economy: boolean; monitor: boolean }
       tick: number
       barMode: string
+      tickGlyph: string | null
       economy: { dropEffort: boolean }
       context: { percent?: number; tokens?: number; window: number } | null
       lastTurn: { input: number; window: number } | null
