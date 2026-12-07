@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { TICK, chooseLayout, projectTitle, countByType, verbOf, summaryPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
+import { TICK, chooseLayout, projectTitle, resolveTitle, countByType, verbOf, summaryPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
 
 const items = (n: number, doneUpTo: number) => Array.from({ length: n }, (_, i) => ({ n: i + 1, done: i + 1 <= doneUpTo }))
 const labels = (p: { label: string }[]) => p.map(x => x.label)
@@ -245,4 +245,35 @@ test('projectTitle: clipped at 20 characters with an ellipsis, 20 exactly is kep
 test('projectTitle: an empty path falls back to SPINE', async () => {
   expect(projectTitle('')).toBe('SPINE')
   expect(projectTitle('///')).toBe('SPINE')
+})
+
+test('resolveTitle: the git root of the session folder gives the title', async () => {
+  expect(resolveTitle({ gitRoot: 'D:/Projects/Spine/band-test', cwd: 'D:\\Projects\\Spine\\band-test' })).toEqual({ title: 'BAND-TEST', source: 'git-root' })
+})
+
+test('resolveTitle: a git root above the session folder is the title, a subfolder of it too', async () => {
+  expect(resolveTitle({ gitRoot: 'D:/Projects/Spine/spine-repo', cwd: 'D:/Projects/Spine/spine-repo/hooks' })).toEqual({ title: 'SPINE-REPO', source: 'git-root' })
+  expect(resolveTitle({ gitRoot: 'd:\\projects\\spine\\spine-repo\\', cwd: 'D:/Projects/Spine/spine-repo/hooks/display' }).source).toBe('git-root')
+})
+
+test('resolveTitle: when git fails the title is the session working folder', async () => {
+  expect(resolveTitle({ gitRoot: null, cwd: 'D:\\Projects\\Spine\\band-test' })).toEqual({ title: 'BAND-TEST', source: 'session-cwd' })
+  expect(resolveTitle({ gitRoot: '', cwd: '/home/u/billing-service/' })).toEqual({ title: 'BILLING-SERVICE', source: 'session-cwd' })
+})
+
+test('resolveTitle: a git root that is not around the session folder is not trusted', async () => {
+  expect(resolveTitle({ gitRoot: 'D:/Other/place', cwd: 'D:/Projects/Spine/band-test' })).toEqual({ title: 'BAND-TEST', source: 'session-cwd' })
+  expect(resolveTitle({ gitRoot: 'D:/Projects/Spine/band-test-2', cwd: 'D:/Projects/Spine/band-test' }).source).toBe('session-cwd')
+})
+
+test('resolveTitle: a machine name is never the title, as a git root or as a folder', async () => {
+  expect(resolveTitle({ gitRoot: '//SPARE-ZA892P', cwd: 'D:/Projects/Spine/band-test' })).toEqual({ title: 'BAND-TEST', source: 'session-cwd' })
+  expect(resolveTitle({ gitRoot: '\\\\SPARE-ZA892P', cwd: 'D:/Projects/Spine/band-test' }).title).toBe('BAND-TEST')
+  expect(resolveTitle({ gitRoot: null, cwd: 'SPARE-ZA892P' })).toEqual({ title: 'SPINE', source: 'none' })
+  expect(resolveTitle({ gitRoot: null, cwd: '\\\\SPARE-ZA892P' })).toEqual({ title: 'SPINE', source: 'none' })
+  expect(resolveTitle({ gitRoot: null, cwd: '' })).toEqual({ title: 'SPINE', source: 'none' })
+})
+
+test('resolveTitle: a share path with a folder under it is fine', async () => {
+  expect(resolveTitle({ gitRoot: null, cwd: '//server/share/band-test' })).toEqual({ title: 'BAND-TEST', source: 'session-cwd' })
 })

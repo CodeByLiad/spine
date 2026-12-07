@@ -123,7 +123,7 @@ workflow or ledger format is touched. It lives in `hooks/display/` and loads thr
 `modules` entry in `hooks/hooks.json`.
 
 **It shows** (Connected stepper + callout, Clay colours):
-- **Line 1:** `◆ NAME`, the git root folder's name (else the folder Claude started in), upper-case, solid
+- **Line 1:** `◆ NAME`, the name of the git root of the session's folder (else the session's own folder, never the machine name; `claude --debug` logs `spine title: source git-root|session-cwd|none`), upper-case, solid
   Claude orange, clipped at 20 characters with `…`. No plan name. Then at most three pills, whatever the plan size or window width: done
   tasks as one dark-green range (`🗸 1–3`, or `🗸 1` for one task), the current task in orange (`▶ 4`), the tasks
   still to come as one grey range (`5–10`, or `5`). A part with no tasks is left out (nothing done: no green

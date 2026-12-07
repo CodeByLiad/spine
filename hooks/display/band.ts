@@ -41,6 +41,32 @@ export function projectTitle(path: string): string {
   return chars.length <= TITLE_MAX ? name : chars.slice(0, TITLE_MAX - 1).join('') + '…'
 }
 
+const slashes = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
+
+// An absolute folder path: a drive path, a POSIX path, or a share path with a folder under host and share.
+// A bare name or a host alone (`//SPARE-ZA892P`) is not one, so a machine name can never become a title.
+function isFolderPath(path: string | null | undefined): path is string {
+  if (!path) return false
+  const p = slashes(path)
+  if (p.startsWith('//')) return p.split('/').filter(Boolean).length >= 3
+  return /^[A-Za-z]:\/./.test(p) || /^\/[^/]/.test(p)
+}
+
+const isInside = (root: string, dir: string) => {
+  const r = slashes(root).toLowerCase()
+  const d = slashes(dir).toLowerCase()
+  return d === r || d.startsWith(r + '/')
+}
+
+// The git root of the session folder if it is a real folder around it; else the session's own folder; else SPINE.
+// `cwd` is the session's working folder, never the process's.
+export function resolveTitle(input: { gitRoot: string | null; cwd: string }): { title: string; source: 'git-root' | 'session-cwd' | 'none' } {
+  const hasCwd = isFolderPath(input.cwd)
+  if (isFolderPath(input.gitRoot) && (!hasCwd || isInside(input.gitRoot, input.cwd))) return { title: projectTitle(input.gitRoot), source: 'git-root' }
+  if (hasCwd) return { title: projectTitle(input.cwd), source: 'session-cwd' }
+  return { title: 'SPINE', source: 'none' }
+}
+
 export const shortType = (type: string): string => type.replace(/^spine-/, '')
 
 const range = (from: number, to: number) => (from === to ? String(from) : `${from}–${to}`)

@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import { callTool, loadSecrets, promptFailure, registerSecretTool, submitPrompt, toolFailure } from '../secret-box/register'
-import { projectTitle, taskOf } from './band'
+import { resolveTitle, taskOf } from './band'
 import { contextView, parseEconomy } from './economy'
 import { classifyPrompt, stepEffort } from './effort'
 import { type Timing, estimateTimes, leftText, nowText, parseGitTimes, parseLedgerRefs } from './estimate'
@@ -187,10 +187,12 @@ export const register: Register = on => {
     await registerSecretTool($).catch(() => undefined)
     await refresh($)
     const started = await next(e)
-    // The title is the git root folder's name, else the folder Claude started in. One process, once.
-    const root = await $.process.run(['git', 'rev-parse', '--show-toplevel']).catch(() => null)
-    const path = root !== null && root.exitCode === 0 ? root.stdout.trim() : ''
-    await update($, title, () => projectTitle(path !== '' ? path : (started?.cwd ?? '')))
+    // The title: the git root of the session's folder, else that folder's own name, never the machine's. One process, once.
+    const cwd = e.cwd || (await $.session.cwd().catch(() => ''))
+    const root = await $.process.run(['git', 'rev-parse', '--show-toplevel'], cwd ? { cwd } : undefined).catch(() => null)
+    const picked = resolveTitle({ gitRoot: root !== null && root.exitCode === 0 ? root.stdout.trim() : null, cwd })
+    $.ui.log(`spine title: source ${picked.source}`, { to: 'debug' })
+    await update($, title, () => picked.title)
     return started
   }).catch(($, e, next) => next(e))
 
