@@ -147,9 +147,13 @@ One extra row in the band: `ECONOMY context 42%  cache 4:12 est.`.
   `promptCache`), so it counts 5 minutes from the last main-loop response. `cold` means the
   estimate ran out. The only timer stays one 5 s redraw, alive while the countdown runs or an
   agent row shows.
-- **Effort drop**: each model step after the first in a turn (the ones that follow a tool result)
-  is sent one effort level lower, never below `low`. The first step keeps your setting. A numeric
-  effort budget is left alone. Turn it off with `effort: keep` in `.spine/display.md`; hide the
+- **Effort drop**: only for a *simple* prompt: 120 characters or less and starting with `rename`,
+  `move`, `delete`, `what is` or `show`. The main loop's steps for that turn run one effort level
+  lower, never below `low`, never up. Left alone: short replies (`ok`, `yes`), slash commands,
+  prompts mentioning design, debugging or review words, long prompts, subagents, and a numeric
+  effort budget. Word lists and the threshold are in `hooks/display/effort-rules.ts`. A decision
+  and each change is written to the debug log (`claude --debug`, lines `spine economy: ...`; the
+  prompt text is never logged). Turn it off with `effort: keep` in `.spine/display.md`; hide the
   row with `economy: off`.
 - Not built: no Haiku compaction, no usage-limit warnings.
 
