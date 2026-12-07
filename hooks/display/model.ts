@@ -3,7 +3,7 @@
 
 export type Task = { n: number; name: string }
 export type Progress = { total: number; done: number; percent: number; active: Task | null }
-export type Row = { id: string; type: string; startedAt: number }
+export type Row = { id: string; type: string; startedAt: number; desc?: string; tools?: number; last?: string }
 export type Glyphs = { full: string; empty: string; active: string; done: string; run: string }
 
 // Scans are capped so a huge or hostile file cannot cost more than a bounded linear pass.
@@ -82,6 +82,17 @@ export function removeRow(rows: readonly Row[], id: string): Row[] {
   return [...rows.slice(0, i), ...rows.slice(i + 1)]
 }
 
+// One tool call by a subagent: bump its count and remember the tool's name. Other rows are shared, not copied.
+export function touchRow(rows: readonly Row[], id: string, tool: string): Row[] {
+  return rows.map(r => (r.id === id ? { ...r, tools: (r.tools ?? 0) + 1, last: tool.slice(0, 40) } : r))
+}
+
+// One line of free text cut to `width` characters: whitespace folded, an ellipsis when it was shortened.
+export function clip(text: string, width: number): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length <= width ? flat : flat.slice(0, Math.max(0, width - 1)) + '…'
+}
+
 export function visibleRows(rows: readonly Row[], max: number): { shown: Row[]; more: number } {
   return { shown: rows.slice(0, max), more: Math.max(0, rows.length - max) }
 }
@@ -155,10 +166,10 @@ function fitAgents(avail: number, agents: number): { rows: number; more: boolean
 
 // Height sheds in order: agent rows, then the border, and only then the one-line form.
 // Width alone forces the one-line form while the window is wide enough for more.
-export function planLayout(input: { maxRows: number; columns: number; hasProg: boolean; agents: number; econ?: boolean }): Layout {
+export function planLayout(input: { maxRows: number; columns: number; hasProg: boolean; agents: number; econ?: boolean; head?: boolean }): Layout {
   const compact: Layout = { mode: 'compact', rows: 0, more: false }
   if (input.columns < MIN_COLUMNS) return compact
-  const base = (input.hasProg ? 2 : 0) + (input.econ ? 1 : 0)
+  const base = (input.hasProg ? 2 : 0) + (input.econ ? 1 : 0) + (input.head ? 1 : 0)
   for (const [mode, border] of [['box', 2], ['plain', 0]] as const) {
     const fit = fitAgents(input.maxRows - border - base, input.agents)
     if (fit) return { mode, ...fit }

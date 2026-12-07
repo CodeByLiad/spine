@@ -15,6 +15,8 @@ import {
   pickGlyphs,
   removeRow,
   visibleRows,
+  clip,
+  touchRow,
 } from './model'
 
 const PLAN = [
@@ -188,4 +190,37 @@ test('planLayout: an economy row counts against the height like a progress row',
   expect(E(3, 0, true, false)).toEqual({ mode: 'box', rows: 0, more: false })
   expect(E(2, 0, true, false)).toEqual({ mode: 'plain', rows: 0, more: false })
   expect(E(0, 0, true, false)).toEqual({ mode: 'compact', rows: 0, more: false })
+})
+
+test('touchRow counts a tool call and remembers the last tool for that agent only', async () => {
+  const rows = [
+    { id: 'a', type: 't', startedAt: 1 },
+    { id: 'b', type: 't', startedAt: 2 },
+  ]
+  const once = touchRow(rows, 'a', 'Bash')
+  const twice = touchRow(once, 'a', 'Edit')
+  expect(twice[0]).toEqual({ id: 'a', type: 't', startedAt: 1, tools: 2, last: 'Edit' })
+  expect(twice[1]).toEqual(rows[1])
+  expect(rows[0]).toEqual({ id: 'a', type: 't', startedAt: 1 })
+})
+
+test('touchRow ignores an unknown agent', async () => {
+  const rows = [{ id: 'a', type: 't', startedAt: 1 }]
+  expect(touchRow(rows, 'zzz', 'Bash')).toEqual(rows)
+})
+
+test('clip shortens to a width with an ellipsis and keeps short text whole', async () => {
+  expect(clip('short', 10)).toBe('short')
+  expect(clip('a long description here', 10)).toBe('a long de…')
+  expect(clip('abc', 1)).toBe('…')
+  expect(clip('  spaced   out  ', 20)).toBe('spaced out')
+  expect(clip('line\nbreak', 20)).toBe('line break')
+})
+
+test('planLayout: an agents header row counts against the height', async () => {
+  const H = (maxRows: number, agents: number) => planLayout({ maxRows, columns: 100, hasProg: false, agents, head: true })
+  expect(H(12, 2)).toEqual({ mode: 'box', rows: 2, more: false })
+  expect(H(5, 2)).toEqual({ mode: 'box', rows: 2, more: false })
+  expect(H(4, 2)).toEqual({ mode: 'plain', rows: 2, more: false })
+  expect(H(3, 4)).toEqual({ mode: 'plain', rows: 1, more: true })
 })

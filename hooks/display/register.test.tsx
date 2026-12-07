@@ -138,3 +138,16 @@ test('no turn yet draws no economy row', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /ECONOMY/ })).toBeUndefined()
   await ui.unmount()
 })
+
+test('monitor section: header, description and a per-agent tool count', async ($, on) => {
+  beneath(on)
+  on('agent.spawn', () => ({ model: 'm', agentId: 'ag1' }))
+  on('tool.call', () => ({ result: 'ok' }) as never)
+  await $.agent.spawn({ prompt: 'p', subagentType: 'spine-implementer', description: 'Task 3: parser' })
+  await ($ as never as { tool: { call: (i: never) => Promise<unknown> } }).tool.call({ tool: 'Bash', tool_use_id: 'u1', agentId: 'ag1', command: 'ls' } as never)
+  const ui = await $.ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props: PROPS })
+  expect(await ui.find({ type: 'Text', text: /1 running/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Task 3: parser/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /1 tools \(Bash\)/ })).toBeDefined()
+  await ui.unmount()
+})
