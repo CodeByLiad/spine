@@ -39,5 +39,8 @@
         ]
       }
     ]
-  }
+  },
+  "modules": [
+    "./display/register.tsx"
+  ]
 }

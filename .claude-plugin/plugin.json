@@ -4,5 +4,6 @@
   "version": "0.4.17",
   "author": { "name": "bOnline", "email": "liad@bonline.digital" },
   "license": "MIT",
-  "keywords": ["coding-agent", "tdd", "subagents", "workflow", "spine"]
+  "keywords": ["coding-agent", "tdd", "subagents", "workflow", "spine"],
+  "types": "./types/index.d.ts"
 }
