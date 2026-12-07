@@ -124,9 +124,11 @@ workflow or ledger format is touched. It lives in `hooks/display/` and loads thr
 
 **It shows** (Connected stepper + callout, Neon colours):
 - **Line 1:** `◆ SPINE` as a per-letter gradient, the plan name, one numbered pill per task joined by connectors
-  (done teal `✔N` joined by `━━`, current hot-pink `▶N`, upcoming dusk `N` joined by `──`), `done/total` with
-  the percent, then `memory` with a 10-cell gauge and its percent. When the pills do not fit the width, the
-  oldest done ones fold into one pill (`✔1–6`), then the tail becomes `+N`. The current pill always stays.
+  (done teal `🗸N` joined by `━━`, current hot-pink `▶N`, upcoming dusk `N` joined by `──`), `done/total` with
+  the percent, then `memory` with a 10-cell gauge of separate rectangles (`▮▯`, `#-` in ascii mode) and its percent. A blank
+  line sits above the band and another between line 1 and the callout; when height is short they are dropped
+  first, the top one before the middle one, before anything else. When the pills do not fit the width, the
+  oldest done ones fold into one pill (`🗸1–6`), then the tail becomes `+N`. The current pill always stays.
 - **The callout** under it: no border, every line starts with a cyan `▍`. First line `NOW  Task N · <name>`,
   then up to 3 rows for the agents working on that task (`◐`, agent type, `building`/`checking` and the last
   tool with a count, elapsed; longest-running first), then one muted line `also running: 14 task-reviewer ·
@@ -190,8 +192,9 @@ which the Assert Gate hashes.) There is no slash command to show or hide it.
 - Colours are fixed hex values (the Neon palette in `hooks/display/palette.ts`), tuned for a dark terminal.
   The mod API cannot tell a light theme from a dark one, so there is no light variant. Every state also has a
   glyph or text marker, and pills use a text background colour (`backgroundColor`), which 2.1.302 supports.
-- The pill tick is `✔` (U+2714). `✓` (U+2713) drew as a square-root sign in Cascadia. A mod cannot test what a
-  font draws, so if your font shows `✔` badly, put `tick: ✓` (any one or two characters, e.g. `tick: v`) in
+- The pill tick is `🗸` (U+1F5F8), a thin single-width text tick. `✓` (U+2713) drew as a square-root sign in
+  Cascadia and `✔` (U+2714) as a double-width colour emoji that ignores the text colour. A mod cannot test what a
+  font draws, so if your font shows `🗸` badly, put `tick: ✓` (any one or two characters, e.g. `tick: v`) in
   `.spine/display.md`.
 - Tested on Claude Code 2.1.302: the mod loads next to Spine's gates and start-up hook, and
   `claude plugin test` passes. Older versions are untested, and so is what they do with the

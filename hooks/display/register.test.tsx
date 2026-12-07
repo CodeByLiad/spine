@@ -70,7 +70,7 @@ test('a short window falls back to the one-line form when there is no plan', asy
   expect(await ui.find({ type: 'Text', text: /implementer/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /\ds/ })).toBeDefined()
   await ui.unmount()
-  const short = { ...(PROPS as object), maxRows: 3 } as never
+  const short = { ...(PROPS as object), maxRows: 2 } as never
   const ui2 = await $.ui.mount({ plugin: 'spine', surface: 'terminal', component: 'AbovePrompt', props: short })
   expect(await ui2.find({ type: 'Text', text: /1 agent\b/ })).toBeDefined()
   await ui2.unmount()

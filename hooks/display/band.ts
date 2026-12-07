@@ -2,8 +2,9 @@
 import type { Row } from './model'
 import { PAL } from './palette'
 
-// The tick drawn in pills. U+2713 (✓) shows as a square-root sign in Cascadia, so the heavy check mark is used.
-export const TICK = '✔'
+// The tick drawn in pills: U+1F5F8 is a thin, single-width text tick. U+2713 drew as a square-root sign in Cascadia, and
+// U+2714 as a double-width colour emoji that ignores the text colour. `tick:` in display.md overrides it.
+export const TICK = '\u{1F5F8}'
 
 export type Item = { n: number; done: boolean }
 export type Pill = { label: string; state: 'done' | 'now' | 'next' }
@@ -82,15 +83,23 @@ export function groupAgents(rows: readonly Row[], activeN: number | null): Group
   return { shown, also }
 }
 
-export type BandLayout = 'card' | 'rich' | 'line'
+export type BandLayout = { mode: 'card' | 'rich' | 'line'; top: boolean; mid: boolean }
 
-// The card needs line 1, its two border rows, the NOW line, each agent row and the also line. Short of that the
+// Rows each form needs, with no blank lines: the card is line 1 plus the NOW line, each agent row and the also line
+// (just line 1 when there is no plan and no agent); the 3-line form is 3; the one-line form is 1. Short of the card, the
 // 3-line form; short of 3 rows, or under 60 columns, the one-line form. Without a plan there is no 3-line form.
+// Spare height buys the blank lines: one between line 1 and the callout, one above the band. The top one is dropped first.
 export function chooseLayout(input: { maxRows: number; columns: number; agentRows: number; hasAlso: boolean; hasProg: boolean }): BandLayout {
-  if (input.columns < MIN_COLUMNS) return 'line'
-  const want = 4 + Math.min(input.agentRows, MAX_AGENT_ROWS) + (input.hasAlso ? 1 : 0)
-  if (input.maxRows >= want) return 'card'
-  return input.hasProg && input.maxRows >= 3 ? 'rich' : 'line'
+  const rows = Math.min(input.agentRows, MAX_AGENT_ROWS)
+  const hasCallout = input.hasProg || rows > 0
+  const cardRows = hasCallout ? 2 + rows + (input.hasAlso ? 1 : 0) : 1
+  const blanks = (want: number, hasMid: boolean) => {
+    const spare = input.maxRows - want
+    return hasMid ? { top: spare >= 2, mid: spare >= 1 } : { top: spare >= 1, mid: false }
+  }
+  if (input.columns >= MIN_COLUMNS && input.maxRows >= cardRows) return { mode: 'card', ...blanks(cardRows, hasCallout) }
+  if (input.columns >= MIN_COLUMNS && input.hasProg && input.maxRows >= 3) return { mode: 'rich', ...blanks(3, false) }
+  return { mode: 'line', ...blanks(1, false) }
 }
 
 export function memGauge(percent: number): { filled: number; cells: number; isHot: boolean } {

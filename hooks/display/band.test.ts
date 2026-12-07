@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { chooseLayout, countByType, verbOf, foldPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
+import { TICK, chooseLayout, countByType, verbOf, foldPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
 
 const items = (n: number, doneUpTo: number) => Array.from({ length: n }, (_, i) => ({ n: i + 1, done: i + 1 <= doneUpTo }))
 const labels = (p: { label: string }[]) => p.map(x => x.label)
@@ -36,34 +36,34 @@ test('shortType drops the spine- prefix', async () => {
 
 test('foldPills: everything fits, nothing folds', async () => {
   const p = foldPills(items(4, 3), 4, 100)
-  expect(labels(p)).toEqual(['✔1', '✔2', '✔3', '▶4'])
+  expect(labels(p)).toEqual(['🗸1', '🗸2', '🗸3', '▶4'])
   expect(p.map(x => x.state)).toEqual(['done', 'done', 'done', 'now'])
 })
 
-test('foldPills: pills are labelled ✔N, ▶N and N', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 200))).toEqual(['✔1', '✔2', '✔3', '✔4', '✔5', '✔6', '✔7', '▶8', '9', '10'])
+test('foldPills: pills are labelled 🗸N, ▶N and N', async () => {
+  expect(labels(foldPills(items(10, 7), 8, 200))).toEqual(['🗸1', '🗸2', '🗸3', '🗸4', '🗸5', '🗸6', '🗸7', '▶8', '9', '10'])
 })
 
 test('foldPills: the oldest done pills fold into one, only as far as needed', async () => {
   // pills are joined by 2-cell connectors: full width is 57, each extra folded pill saves 6
-  expect(labels(foldPills(items(10, 7), 8, 30))).toEqual(['✔1–6', '✔7', '▶8', '9', '10'])
-  expect(labels(foldPills(items(10, 7), 8, 56))[0]).toBe('✔1–2')
+  expect(labels(foldPills(items(10, 7), 8, 30))).toEqual(['🗸1–6', '🗸7', '▶8', '9', '10'])
+  expect(labels(foldPills(items(10, 7), 8, 56))[0]).toBe('🗸1–2')
   expect(labels(foldPills(items(10, 7), 8, 57)).length).toBe(10)
 })
 
 test('foldPills: still too wide, the upcoming tail becomes +N', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 18))).toEqual(['✔1–7', '▶8', '+2'])
+  expect(labels(foldPills(items(10, 7), 8, 18))).toEqual(['🗸1–7', '▶8', '+2'])
 })
 
 test('foldPills: never drops the current pill, even when nothing fits', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 1))).toEqual(['✔1–7', '▶8'])
+  expect(labels(foldPills(items(10, 7), 8, 1))).toEqual(['🗸1–7', '▶8'])
 })
 
 test('foldPills: one done pill never folds, and a finished plan folds to one pill', async () => {
-  expect(labels(foldPills(items(3, 1), 2, 15))).toEqual(['✔1', '▶2', '3'])
-  expect(labels(foldPills(items(3, 1), 2, 9))).toEqual(['✔1', '▶2'])
-  expect(labels(foldPills(items(6, 6), null, 8))).toEqual(['✔1–6'])
-  expect(labels(foldPills(items(3, 3), null, 100))).toEqual(['✔1', '✔2', '✔3'])
+  expect(labels(foldPills(items(3, 1), 2, 15))).toEqual(['🗸1', '▶2', '3'])
+  expect(labels(foldPills(items(3, 1), 2, 9))).toEqual(['🗸1', '▶2'])
+  expect(labels(foldPills(items(6, 6), null, 8))).toEqual(['🗸1–6'])
+  expect(labels(foldPills(items(3, 3), null, 100))).toEqual(['🗸1', '🗸2', '🗸3'])
 })
 
 test('foldPills: only the leading run of done tasks folds', async () => {
@@ -73,7 +73,7 @@ test('foldPills: only the leading run of done tasks folds', async () => {
     { n: 3, done: false },
     { n: 4, done: true },
   ]
-  expect(labels(foldPills(mixed, 3, 18))).toEqual(['✔1–2', '▶3', '✔4'])
+  expect(labels(foldPills(mixed, 3, 18))).toEqual(['🗸1–2', '▶3', '🗸4'])
 })
 
 test('foldPills: an empty plan is no pills', async () => {
@@ -130,32 +130,58 @@ test('groupAgents: 20 agents build only 3 rows', async () => {
 const L = (maxRows: number, columns = 100, agentRows = 0, hasAlso = false, hasProg = true) =>
   chooseLayout({ maxRows, columns, agentRows, hasAlso, hasProg })
 
-test('chooseLayout: roomy and wide draws the card', async () => {
-  expect(L(12, 100, 3, true)).toBe('card')
-  expect(L(4)).toBe('card')
+test('the tick is the thin single-width text tick, one code point', async () => {
+  expect(TICK).toBe('\u{1F5F8}')
+  expect([...TICK].length).toBe(1)
 })
 
-test('chooseLayout: the card needs line 1, its border, the NOW line, each agent row and the also line', async () => {
-  expect(L(8, 100, 3, true)).toBe('card')
-  expect(L(7, 100, 3, true)).toBe('rich')
-  expect(L(5, 100, 1, false)).toBe('card')
-  expect(L(4, 100, 1, false)).toBe('rich')
+test('chooseLayout: roomy and wide draws the card with both blank lines', async () => {
+  expect(L(12, 100, 3, true)).toEqual({ mode: 'card', top: true, mid: true })
+  expect(L(2)).toEqual({ mode: 'card', top: false, mid: false })
+})
+
+test('chooseLayout: the card needs line 1, the NOW line, each agent row and the also line', async () => {
+  expect(L(6, 100, 3, true).mode).toBe('card')
+  expect(L(5, 100, 3, true).mode).toBe('rich')
+  expect(L(3, 100, 1, false).mode).toBe('card')
+  expect(L(2, 100, 1, false).mode).toBe('line')
+})
+
+test('chooseLayout: blank lines come from spare height only, the top one is dropped first', async () => {
+  expect(L(6, 100, 3, true)).toEqual({ mode: 'card', top: false, mid: false })
+  expect(L(7, 100, 3, true)).toEqual({ mode: 'card', top: false, mid: true })
+  expect(L(8, 100, 3, true)).toEqual({ mode: 'card', top: true, mid: true })
+  expect(L(40, 100, 3, true)).toEqual({ mode: 'card', top: true, mid: true })
+})
+
+test('chooseLayout: blank lines go before the card gives way to the 3-line form', async () => {
+  // 6 rows is the card with no blank lines; one fewer is the 3-line form, not a card squeezed further
+  expect(L(6, 100, 3, true).mode).toBe('card')
+  expect(L(5, 100, 3, true)).toEqual({ mode: 'rich', top: true, mid: false })
 })
 
 test('chooseLayout: a short window falls back to the 3-line form, then to one line', async () => {
-  expect(L(3, 100, 2, true)).toBe('rich')
-  expect(L(2, 100, 2, true)).toBe('line')
-  expect(L(0)).toBe('line')
+  expect(L(3, 100, 2, true)).toEqual({ mode: 'rich', top: false, mid: false })
+  expect(L(4, 100, 2, true)).toEqual({ mode: 'rich', top: true, mid: false })
+  expect(L(2, 100, 2, true)).toEqual({ mode: 'line', top: true, mid: false })
+  expect(L(1, 100, 2, true)).toEqual({ mode: 'line', top: false, mid: false })
+  expect(L(0).mode).toBe('line')
 })
 
 test('chooseLayout: under 60 columns is always the one-line form', async () => {
-  expect(L(40, 59, 3, true)).toBe('line')
-  expect(L(40, 60, 3, true)).toBe('card')
+  expect(L(40, 59, 3, true).mode).toBe('line')
+  expect(L(40, 60, 3, true).mode).toBe('card')
 })
 
 test('chooseLayout: without a plan a short window is one line', async () => {
-  expect(L(12, 100, 2, false, false)).toBe('card')
-  expect(L(3, 100, 2, false, false)).toBe('line')
+  expect(L(12, 100, 2, false, false)).toEqual({ mode: 'card', top: true, mid: true })
+  expect(L(4, 100, 2, false, false)).toEqual({ mode: 'card', top: false, mid: false })
+  expect(L(3, 100, 2, false, false).mode).toBe('line')
+})
+
+test('chooseLayout: line 1 alone has no callout, so no middle blank line', async () => {
+  expect(L(1, 100, 0, false, false)).toEqual({ mode: 'card', top: false, mid: false })
+  expect(L(5, 100, 0, false, false)).toEqual({ mode: 'card', top: true, mid: false })
 })
 
 test('memGauge fills ten cells, and is hot from 70 percent', async () => {

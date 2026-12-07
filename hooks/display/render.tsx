@@ -31,12 +31,16 @@ export function drawBand($: Dollar, e: RenderEvent, d: BandData) {
   const tick = isAscii ? g.done : (d.tick ?? TICK)
   const dot = isAscii ? g.run : '◐'
   const edge = isAscii ? '|' : '▍'
+  // Separate rectangles, never merged blocks; a bare console keeps # and -.
+  const cellOn = isAscii ? g.full : '▮'
+  const cellOff = isAscii ? g.empty : '▯'
+  const blank = (key: string) => <Text key={key}>{' '}</Text>
   // Every glyph the band draws that a bare console may lack: ascii swaps them; a chosen tick replaces the default.
   const swap = (text: string) => text.split(TICK).join(tick).split('▶').join(g.active)
   const cols = e.props.bodyColumns
   const activeN = prog?.active?.n ?? null
   const grouped = groupAgents(agents, activeN)
-  const layout = chooseLayout({
+  const { mode: layout, top, mid } = chooseLayout({
     maxRows: e.props.maxRows,
     columns: cols,
     agentRows: grouped.shown.length,
@@ -57,8 +61,8 @@ export function drawBand($: Dollar, e: RenderEvent, d: BandData) {
     const fill = gauge.isHot ? PAL.hot : PAL.violet
     return [
       <Text key="m0" color={PAL.muted}>{isShort ? 'MEM ' : 'memory '}</Text>,
-      <Text key="m1" color={fill}>{g.full.repeat(gauge.filled)}</Text>,
-      <Text key="m2" color={PAL.dusk}>{g.full.repeat(gauge.cells - gauge.filled)}</Text>,
+      <Text key="m1" color={fill}>{cellOn.repeat(gauge.filled)}</Text>,
+      <Text key="m2" color={PAL.gaugeOff}>{cellOff.repeat(gauge.cells - gauge.filled)}</Text>,
       <Text key="m3" color={gauge.isHot ? PAL.hot : PAL.white} bold={gauge.isHot}>{` ${ctx.percent}%`}</Text>,
       gauge.isHot ? <Text key="m4" color={PAL.hot} bold>{' — /compact soon'}</Text> : null,
     ]
@@ -73,9 +77,12 @@ export function drawBand($: Dollar, e: RenderEvent, d: BandData) {
     if (ctx) parts.push(`mem ${ctx.percent}%${ctx.percent >= 70 ? ' /compact' : ''}`)
     if (agents.length > 0) parts.push(`${dot} ${agents.length} agent${agents.length === 1 ? '' : 's'}`)
     return (
-      <Text wrap="truncate-end" color={PAL.cyan}>
-        {`◆ SPINE ${parts.join(' | ')}`}
-      </Text>
+      <Box flexDirection="column">
+        {top ? blank('top') : null}
+        <Text wrap="truncate-end" color={PAL.cyan}>
+          {`◆ SPINE ${parts.join(' | ')}`}
+        </Text>
+      </Box>
     )
   }
 
@@ -94,13 +101,14 @@ export function drawBand($: Dollar, e: RenderEvent, d: BandData) {
           </Text>
         ))
       : [
-          <Text key="b1" color={PAL.joinDone}>{g.full.repeat(Math.floor(ratio * 20))}</Text>,
-          <Text key="b2" color={PAL.dusk}>{g.full.repeat(20 - Math.floor(ratio * 20))}</Text>,
+          <Text key="b1" color={PAL.joinDone}>{cellOn.repeat(Math.floor(ratio * 20))}</Text>,
+          <Text key="b2" color={PAL.gaugeOff}>{cellOff.repeat(20 - Math.floor(ratio * 20))}</Text>,
           <Text key="b3" color={PAL.hot} bold>{prog?.active ? swap(` ▶${prog.active.n} `) : ' '}</Text>,
         ]
     const groups = countByType(agents)
     return (
       <Box flexDirection="column">
+        {top ? blank('top') : null}
         <Text wrap="truncate-end">
           {logo('l')}
           <Text>{'  '}</Text>
@@ -145,6 +153,7 @@ export function drawBand($: Dollar, e: RenderEvent, d: BandData) {
 
   return (
     <Box flexDirection="column">
+      {top ? blank('top') : null}
       <Text wrap="truncate-end">
         {logo('l')}
         {nameText ? <Text color={PAL.plan}>{`  ${nameText}`}</Text> : null}
@@ -168,6 +177,7 @@ export function drawBand($: Dollar, e: RenderEvent, d: BandData) {
         {ctx ? <Text>{'      '}</Text> : null}
         {mem(false)}
       </Text>
+      {mid ? blank('mid') : null}
       {prog !== null || grouped.shown.length > 0 ? (
         <Box flexDirection="column">
           <Text wrap="truncate-end">

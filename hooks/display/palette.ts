@@ -16,5 +16,6 @@ export const PAL = {
   purple: '#cf70ff',
   hot: '#ff3d9a',
   dusk: '#24203a',
+  gaugeOff: '#3a3560',
   sep: '#7d79a0',
 } as const
