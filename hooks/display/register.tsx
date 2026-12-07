@@ -199,10 +199,15 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     await refresh($)
     // Classify the user's own prompt (not an internal one) to decide this turn's effort; only a reason code is logged.
+    // A display bug must never drop the user's prompt: only the secret box may refuse it.
     if (!e.isMeta) {
-      const verdict = classifyPrompt(e.text, EFFORT_RULES)
-      own.isSimpleTurn = verdict.isSimple && (await read($, economy)).dropEffort
-      $.ui.log(`spine economy: prompt ${verdict.reason}; effort drop ${own.isSimpleTurn ? 'armed' : 'off'}`, { to: 'debug' })
+      try {
+        const verdict = classifyPrompt(e.text, EFFORT_RULES)
+        own.isSimpleTurn = verdict.isSimple && (await read($, economy)).dropEffort
+        $.ui.log(`spine economy: prompt ${verdict.reason}; effort drop ${own.isSimpleTurn ? 'armed' : 'off'}`, { to: 'debug' })
+      } catch {
+        own.isSimpleTurn = false
+      }
     }
     return submitPrompt($, e, next)
   }).catch(() => promptFailure)
@@ -212,7 +217,8 @@ export const register: Register = on => {
   on('tool.call', ($, e, next) =>
     callTool($, e, async ev => {
       const agent = (ev as { agentId?: string }).agentId
-      if (agent !== undefined) await update($, rows, list => (list.some(r => r.id === agent) ? touchRow(list, agent, ev.tool) : list))
+      // Display bookkeeping stays inside its own try: a bug there must not deny a tool call or withhold its result.
+      if (agent !== undefined) await update($, rows, list => (list.some(r => r.id === agent) ? touchRow(list, agent, ev.tool) : list)).catch(() => undefined)
       const ran = await next(ev)
       const path = (ev as { file_path?: string }).file_path
       if (WATCHED_TOOLS.has(ev.tool) && (path === undefined || WATCHED_PATH.test(path))) await refresh($)

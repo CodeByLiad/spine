@@ -71,7 +71,7 @@ export function redactDeep(value: unknown, secrets: Secrets, depth = 0): unknown
 const TEMPLATE = /(example|sample|template|dist|defaults?)$/i
 
 export function isEnvPath(path: string): boolean {
-  const base = (path.split(/[\/]/).pop() ?? '').toLowerCase()
+  const base = (path.split(/[\\/]/).pop() ?? '').toLowerCase()
   if (TEMPLATE.test(base)) return false
   return base === '.env' || base.startsWith('.env.') || base.endsWith('.env')
 }
@@ -86,15 +86,21 @@ function tokens(segment: string): string[] {
   return [...segment.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(m => m[1] ?? m[2] ?? m[3] ?? '')
 }
 
-const deny = (why: string) =>
-  `SECRET BOX BLOCKED this command: ${why} Keep .env out of git: add it to .gitignore and stage files by name. (Fail closed: when unsure, it blocks.)`
+const deny = (why: string) => ({
+  deny: `SECRET BOX BLOCKED this command: ${why} Keep .env out of git: add it to .gitignore and stage files by name. (Fail closed: when unsure, it blocks.)`,
+})
 
-// A deny reason for a Bash command that could put a .env file into git, else null.
-export function guardCommand(command: string, ctx: { envExists: boolean; isIgnored: boolean }): string | null {
+export type GitCheck = { deny: string } | { list: true } | null
+
+// What a Bash command may do to .env files. `{ deny }` is a refusal from the text alone; `{ list: true }` means the
+// command stages "everything" (add ., -A, -u, *, commit -a), so the caller must list what git would stage and pass it
+// to envInList. null means nothing here concerns .env.
+export function guardCommand(command: string): GitCheck {
+  let needsList = false
   for (const segment of command.split(SEGMENT)) {
     const t = tokens(segment)
-    const first = (t[0] ?? '').split(/[\/]/).pop() ?? ''
-    const gitAt = t.findIndex(x => /^git(\.exe)?$/i.test(x.split(/[\/]/).pop() ?? ''))
+    const first = (t[0] ?? '').split(/[\\/]/).pop() ?? ''
+    const gitAt = t.findIndex(x => /^git(\.exe)?$/i.test(x.split(/[\\/]/).pop() ?? ''))
     if (SHELLS.has(first.toLowerCase()) && /\bgit\b/.test(segment) && /\b(add|commit)\b/.test(segment)) {
       return deny('git add/commit is wrapped in a shell or eval, so the files it stages cannot be checked.')
     }
@@ -106,16 +112,17 @@ export function guardCommand(command: string, ctx: { envExists: boolean; isIgnor
     if (sub === 'add') {
       if (/\$\(|`/.test(segment)) return deny('git add uses command substitution, so the files it stages cannot be checked.')
       if (args.some(a => !a.startsWith('-') && isEnvPath(a))) return deny('this stages a .env file.')
-      if (ctx.envExists && !ctx.isIgnored && args.some(a => BROAD_ADD.test(a))) {
-        return deny('this stages everything while a .env file exists that .gitignore does not cover.')
-      }
-    } else if (sub === 'commit') {
-      if (ctx.envExists && !ctx.isIgnored && args.some(a => COMMIT_ALL.test(a))) {
-        return deny('commit -a stages tracked changes while a .env file exists that .gitignore does not cover.')
-      }
+      if (args.some(a => BROAD_ADD.test(a))) needsList = true
+    } else if (sub === 'commit' && args.some(a => COMMIT_ALL.test(a))) {
+      needsList = true
     }
   }
-  return null
+  return needsList ? { list: true } : null
+}
+
+// `git ls-files -z --others --modified --exclude-standard` output -> the first env file git would stage, if any.
+export function envInList(stdout: string): string | null {
+  return stdout.slice(0, MAX_ENV_TEXT).split(String.fromCharCode(0), MAX_ENV_LINES * 20).find(p => p !== '' && isEnvPath(p)) ?? null
 }
 
 export const REQUEST_SECRET_NAME = 'request_secret'

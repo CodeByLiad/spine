@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { REQUEST_SECRET_DESCRIPTION, answerRequest, guardCommand, isEnvPath, parseEnv, redactDeep, redactText } from './secrets'
+import { REQUEST_SECRET_DESCRIPTION, answerRequest, envInList, guardCommand, isEnvPath, parseEnv, redactDeep, redactText } from './secrets'
 
 const ENV = ['# comment', 'API_KEY=abcd1234efgh5678', 'export DB_PASS="p@ss w0rd!!"', "TOKEN='tok_live_998877'", 'EMPTY=', 'SHORT=abc', 'FLAG=true', 'bad line'].join('\n')
 
@@ -68,40 +68,58 @@ test('redactDeep walks strings in nested arrays and objects without changing sha
   expect(redactDeep(value, s)).toEqual({ a: ['x [secret:API_KEY]', 3, null], b: { c: 'ok', d: true }, e: 7 })
 })
 
-test('redactDeep fails closed past a depth cap instead of passing the subtree through', async () => {
-  let deep: unknown = 'abcd1234efgh5678'
+test('redactDeep fails closed past a depth cap: the deep subtree is withheld, even text no pattern would catch', async () => {
+  let deep: unknown = 'plain words nothing would redact'
   for (let i = 0; i < 60; i++) deep = { n: deep }
-  expect(JSON.stringify(redactDeep(deep, parseEnv('API_KEY=abcd1234efgh5678')))).not.toContain('abcd1234efgh5678')
+  const out = JSON.stringify(redactDeep(deep, new Map()))
+  expect(out).not.toContain('plain words')
+  expect(out).toContain('withheld')
+  expect(JSON.stringify(redactDeep({ a: { b: 'shallow stays' } }, new Map()))).toContain('shallow stays')
 })
 
 test('isEnvPath matches .env files and not the committed templates', async () => {
-  for (const p of ['.env', './.env', 'app/.env', '.env.local', '.env.production', 'C:\\x\\.env', 'prod.env']) expect(isEnvPath(p)).toBe(true)
+  for (const p of ['.env', './.env', 'app/.env', '.env.local', '.env.production', 'prod.env']) expect(isEnvPath(p)).toBe(true)
   for (const p of ['.env.example', '.env.sample', '.env.template', 'src/environment.ts', 'envelope.md', '.envrc.md']) expect(isEnvPath(p)).toBe(false)
 })
 
-const ctx = (over: Partial<{ envExists: boolean; isIgnored: boolean }> = {}) => ({ envExists: true, isIgnored: false, ...over })
+test('isEnvPath reads Windows paths: a backslash separates folders, so .env.local and .env.production are found', async () => {
+  for (const p of ['C:\\x\\.env', 'C:\\proj\\.env.local', 'app\\.env.production', '.\\.env', 'C:\\proj\\config\\.env.json']) expect(isEnvPath(p)).toBe(true)
+  for (const p of ['C:\\proj\\.env.example', 'app\\.env.sample', 'C:\\proj\\src\\environment.ts', 'C:\\.env\\readme.md']) expect(isEnvPath(p)).toBe(false)
+})
+
+const deny = (c: string) => guardCommand(c)
+const needsList = (c: string) => guardCommand(c)
 
 test('guardCommand blocks git add of an env file in any spelling', async () => {
   for (const c of ['git add .env', 'git add -f .env', 'git add src/a.ts .env.local', 'git -C repo add .env', 'git --no-pager add ./.env', 'cd x && git add .env', 'git add ".env"'])
-    expect(guardCommand(c, ctx())).toMatch(/SECRET BOX/)
+    expect(deny(c)).toMatchObject({ deny: expect.stringMatching(/SECRET BOX/) })
 })
 
-test('guardCommand blocks broad adds while a non-ignored .env exists, allows them once ignored or absent', async () => {
-  for (const c of ['git add .', 'git add -A', 'git add --all', 'git add -u', 'git commit -a -m x', 'git commit -am x']) {
-    expect(guardCommand(c, ctx())).toMatch(/SECRET BOX/)
-    expect(guardCommand(c, ctx({ isIgnored: true }))).toBeNull()
-    expect(guardCommand(c, ctx({ envExists: false }))).toBeNull()
-  }
+test('guardCommand blocks git add of an env file given with Windows separators or a Windows git path', async () => {
+  for (const c of ['git add app\\.env.local', 'git add C:\\proj\\.env.production', '"C:\\Program Files\\Git\\cmd\\git.exe" add .env', 'C:\\Git\\bin\\git.exe add .env.local'])
+    expect(deny(c)).toMatchObject({ deny: expect.stringMatching(/SECRET BOX/) })
+})
+
+test('guardCommand asks for the file list before a broad add or commit -a, and only then', async () => {
+  for (const c of ['git add .', 'git add -A', 'git add --all', 'git add -u', 'git commit -a -m x', 'git commit -am x', 'git add *']) expect(needsList(c)).toEqual({ list: true })
+  for (const c of ['git add src/a.ts', 'git status', 'git commit -m "fix"', 'git diff', 'git log --oneline']) expect(guardCommand(c)).toBeNull()
 })
 
 test('guardCommand allows normal git work and the .env.example template', async () => {
-  for (const c of ['git add src/a.ts', 'git add .env.example', 'git status', 'git commit -m "mention .env in docs"', 'echo .env', 'ls -la'])
-    expect(guardCommand(c, ctx())).toBeNull()
+  for (const c of ['git add src/a.ts', 'git add .env.example', 'git status', 'git commit -m "mention .env in docs"', 'echo .env', 'ls -la']) expect(guardCommand(c)).toBeNull()
 })
 
 test('guardCommand refuses git add/commit hidden behind command substitution or eval', async () => {
   for (const c of ['git add $(echo .env)', 'git add `echo .env`', 'eval "git add .env"', 'sh -c "git add .env"'])
-    expect(guardCommand(c, ctx())).toMatch(/SECRET BOX/)
+    expect(deny(c)).toMatchObject({ deny: expect.stringMatching(/SECRET BOX/) })
+})
+
+test('envInList finds an env file anywhere in what git would stage, nested folders too', async () => {
+  const z = String.fromCharCode(0)
+  expect(envInList(['src/a.ts', 'apps/web/.env.local', 'README.md'].join(z) + z)).toBe('apps/web/.env.local')
+  expect(envInList(['.env'].join(z) + z)).toBe('.env')
+  expect(envInList(['src/a.ts', '.env.example', 'docs/environment.md'].join(z) + z)).toBeNull()
+  expect(envInList('')).toBeNull()
 })
 
 test('answerRequest hands back a placeholder and tells the user to fill .env, never asks for the value', async () => {

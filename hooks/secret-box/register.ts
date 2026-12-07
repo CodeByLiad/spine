@@ -4,6 +4,7 @@ import {
   REQUEST_SECRET_DESCRIPTION,
   REQUEST_SECRET_NAME,
   answerRequest,
+  envInList,
   guardCommand,
   isEnvPath,
   parseEnv,
@@ -23,17 +24,15 @@ const REPOINTED = /\bgit\b[^;&|\n]*\s(-C|--git-dir|--work-tree)\b/
 const COMMITS = /\bgit\b[^;&|\n]*\bcommit\b/
 
 // Module-level state: bookkeeping only, never persisted.
-const own = { secrets: new Map() as Secrets, signature: '', files: [] as string[], isListed: false }
+const own = { secrets: new Map() as Secrets, signature: '' }
 
-// Re-read the .env files only when their size or mtime moved. A listing that fails leaves `isListed` false,
-// and a guard then treats a .env as present.
+// Re-read the .env files only when their size or mtime moved. Only the folder Claude started in is read for values;
+// .env files in subfolders are still caught by name and by the git checks, but their values are not known here.
 async function load($: Dollar) {
   const entries = await $.fs.list('.').catch(() => null)
-  own.isListed = entries !== null
   if (entries === null) return
   const found = entries.filter(f => f.kind === 'file' && ENV_NAME.test(f.name) && isEnvPath(f.name))
   const signature = found.map(f => `${f.name}|${f.size}|${f.mtimeMs}`).join(';')
-  own.files = found.map(f => f.name)
   if (signature === own.signature) return
   own.signature = signature
   const secrets: Secrets = new Map()
@@ -44,16 +43,13 @@ async function load($: Dollar) {
   own.secrets = secrets
 }
 
-const hasEnv = () => !own.isListed || own.files.length > 0
+const LIST_TIMEOUT_MS = 15000
 
-// Exit 0 from `git check-ignore -q` means the path is ignored. Anything else counts as not ignored.
-async function isIgnored($: Dollar): Promise<boolean> {
-  if (!own.isListed || own.files.length === 0) return false
-  for (const f of own.files) {
-    const r = await $.process.run(['git', 'check-ignore', '-q', '--', f]).catch(() => null)
-    if (r === null || r.exitCode !== 0) return false
-  }
-  return true
+// One process, and only for a command that stages everything: every file git would stage, nested ones included.
+async function envWouldBeStaged($: Dollar): Promise<string | null> {
+  const r = await $.process.run(['git', 'ls-files', '-z', '--others', '--modified', '--exclude-standard'], { timeoutMs: LIST_TIMEOUT_MS }).catch(() => null)
+  if (r === null || r.exitCode !== 0 || r.isStdoutTruncated) return '(git could not list the files this would stage)'
+  return envInList(r.stdout)
 }
 
 async function stagedEnv($: Dollar): Promise<string | null> {
@@ -74,8 +70,12 @@ async function guard($: Dollar, e: { tool: string; [k: string]: unknown }): Prom
   if (e.tool !== 'Bash') return null
   const command = String(e.command ?? '')
   if (!/\bgit\b/.test(command)) return null
-  const reason = guardCommand(command, { envExists: hasEnv(), isIgnored: await isIgnored($) })
-  if (reason) return reason
+  const check = guardCommand(command)
+  if (check !== null && 'deny' in check) return check.deny
+  if (check !== null) {
+    const found = await envWouldBeStaged($)
+    if (found !== null) return blocked(`${found} would be staged by this command. Add it to .gitignore and stage files by name.`)
+  }
   if (COMMITS.test(command)) {
     if (REPOINTED.test(command)) return blocked('git commit runs in another repository, so its staged files cannot be checked.')
     const staged = await stagedEnv($)
