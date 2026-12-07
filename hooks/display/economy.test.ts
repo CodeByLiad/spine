@@ -6,7 +6,6 @@ import {
   cacheLeft,
   contextView,
   dropEffort,
-  stepEffort,
   formatCountdown,
   parseEconomy,
 } from './economy'
@@ -74,13 +73,4 @@ test('parseEconomy: effort drop is on by default and `effort: keep` turns it off
   expect(parseEconomy('effort: keep')).toEqual({ dropEffort: false })
   expect(parseEconomy('economy: off\neffort: KEEP\n')).toEqual({ dropEffort: false })
   expect(parseEconomy('effort: drop')).toEqual({ dropEffort: true })
-})
-
-test('stepEffort drops only continuation steps, and only when the drop is on', async () => {
-  expect(stepEffort({ index: 1, effort: 'high' }, true)).toBe('medium')
-  expect(stepEffort({ index: 0, effort: 'high' }, true)).toBe('high')
-  expect(stepEffort({ index: 3, effort: 'low' }, true)).toBe('low')
-  expect(stepEffort({ index: 3, effort: 'high' }, false)).toBe('high')
-  expect(stepEffort({ index: 2, effort: 8000 }, true)).toBe(8000)
-  expect(stepEffort({ index: 2 }, true)).toBeUndefined()
 })

@@ -8,8 +8,9 @@ import {
   contextView,
   formatCountdown,
   parseEconomy,
-  stepEffort,
 } from './economy'
+import { classifyPrompt, stepEffort } from './effort'
+import { EFFORT_RULES } from './effort-rules'
 import {
   type BarMode,
   addRow,
@@ -50,6 +51,7 @@ const own = {
   signature: '',
   isBusy: false,
   isAgain: false,
+  isSimpleTurn: false,
   timer: null as { cancel: () => void } | null,
 }
 
@@ -135,6 +137,12 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     await refresh($)
+    // Classify the user's own prompt (not an internal one) to decide this turn's effort; only a reason code is logged.
+    if (!e.isMeta) {
+      const verdict = classifyPrompt(e.text, EFFORT_RULES)
+      own.isSimpleTurn = verdict.isSimple && (await read($, economy)).dropEffort
+      $.ui.log(`spine economy: prompt ${verdict.reason}; effort drop ${own.isSimpleTurn ? 'armed' : 'off'}`, { to: 'debug' })
+    }
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -184,8 +192,10 @@ export const register: Register = on => {
   // Economy: continuation steps (after a tool result) run one effort level lower, never below low.
   // The opening step of a turn keeps the session's own setting. Fails open: on any error the step is unchanged.
   on('turn.step', async function* ($, e, next) {
-    const effort = stepEffort(e, (await read($, economy)).dropEffort)
-    return yield* next(effort === e.effort ? e : { ...e, effort: effort as typeof e.effort })
+    const effort = stepEffort(e, own.isSimpleTurn)
+    if (effort === e.effort) return yield* next(e)
+    $.ui.log(`spine economy: step effort ${String(e.effort)} -> ${String(effort)}`, { to: 'debug' })
+    return yield* next({ ...e, effort: effort as typeof e.effort })
   }).catch(async function* ($, e, next) {
     return yield* next(e)
   })

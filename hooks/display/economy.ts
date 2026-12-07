@@ -58,9 +58,3 @@ export function parseEconomy(text: string): { dropEffort: boolean } {
   }
   return { dropEffort: drop }
 }
-
-// The effort a model step is sent with: the opening step of a turn keeps the session's own setting,
-// each continuation step (after a tool result) runs one level lower.
-export function stepEffort(step: { index: number; effort?: string | number }, isDropOn: boolean) {
-  return isDropOn && step.index > 0 ? dropEffort(step.effort) : step.effort
-}
