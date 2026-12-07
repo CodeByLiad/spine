@@ -13,6 +13,7 @@ declare module 'claude-code' {
       tickGlyph: string | null
       clockGlyph: string | null
       title: string
+      alerts: { memory: number | null; agentMin: number | null; replyMin: number | null }
       timing: { finishes: Record<number, number>; bases: Record<number, number>; seen: { n: number; at: number } | null }
       economy: { dropEffort: boolean }
       context: { percent?: number; tokens?: number; window: number } | null

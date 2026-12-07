@@ -3,6 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { callTool, loadSecrets, promptFailure, registerSecretTool, submitPrompt, toolFailure } from '../secret-box/register'
 import { resolveTitle, taskOf } from './band'
+import { DEFAULT_ALERTS, checkAlerts, fresh, parseAlerts } from './alerts'
 import { contextView, parseEconomy } from './economy'
 import { classifyPrompt, stepEffort } from './effort'
 import { type Timing, estimateTimes, leftText, nowText, parseGitTimes, parseLedgerRefs } from './estimate'
@@ -36,6 +37,7 @@ const planName = atom({ plugin: 'spine', key: 'planName' } as const, null)
 const rows = atom({ plugin: 'spine', key: 'rows' } as const, [])
 const sections = atom({ plugin: 'spine', key: 'sections' } as const, { progress: true, economy: true, monitor: true })
 const tickGlyph = atom({ plugin: 'spine', key: 'tickGlyph' } as const, null)
+const alerts = atom({ plugin: 'spine', key: 'alerts' } as const, DEFAULT_ALERTS)
 const title = atom({ plugin: 'spine', key: 'title' } as const, '')
 const timing = atom({ plugin: 'spine', key: 'timing' } as const, { finishes: {}, bases: {}, seen: null })
 const clockGlyph = atom({ plugin: 'spine', key: 'clockGlyph' } as const, null)
@@ -61,6 +63,8 @@ const own = {
   isAgain: false,
   isSimpleTurn: false,
   refsKey: '',
+  alertState: fresh(),
+  lastReplyAt: null as number | null,
   git: { finishes: {} as Record<number, number>, bases: {} as Record<number, number> },
   observed: {} as Record<number, number>,
   prevDone: null as Set<number> | null,
@@ -92,6 +96,7 @@ async function refreshOnce($: Dollar) {
   await update($, barMode, () => parseBarMode(displayText))
   await update($, tickGlyph, () => parseTick(displayText))
   await update($, clockGlyph, () => parseClock(displayText))
+  await update($, alerts, () => parseAlerts(displayText))
   await update($, economy, () => parseEconomy(displayText))
 }
 
@@ -152,11 +157,35 @@ async function refresh($: Dollar) {
   }
 }
 
+// Toasts for the alert thresholds. Called only from events that already run (a measurement, a finished turn, and the
+// one 5 s redraw that exists while an agent row shows), so it adds no timer. Alerts follow their section's switch.
+async function alertCheck($: Dollar) {
+  try {
+    const t = await read($, alerts)
+    const show = await read($, sections)
+    const agents = show.monitor ? await read($, rows) : []
+    const ctx = show.economy ? contextView(await read($, context), await read($, lastTurn)) : null
+    const r = checkAlerts({
+      now: await $.clock.now(),
+      memoryPercent: ctx?.percent ?? null,
+      agents: agents.map(a => ({ id: a.id, type: a.type, startedAt: a.startedAt })),
+      lastReplyAt: own.lastReplyAt,
+      thresholds: show.monitor ? t : { ...t, agentMin: null, replyMin: null },
+      state: own.alertState,
+    })
+    own.alertState = r.state
+    for (const text of r.toasts) $.ui.toast(text)
+  } catch {
+    // an alert must never break the session
+  }
+}
+
 // The only timer: coarse, and alive only while at least one subagent row is showing.
 function syncTimer($: Dollar, isActive: boolean) {
   if (isActive && own.timer === null) {
     own.timer = $.clock.every(TICK_MS, () => {
       void update($, tick, n => n + 1)
+      void alertCheck($)
     })
   } else if (!isActive && own.timer !== null) {
     own.timer.cancel()
@@ -242,6 +271,7 @@ export const register: Register = on => {
       await update($, rows, list => removeRow(list, e.agentId as string))
       await wake($)
     } else {
+      own.lastReplyAt = await $.clock.now()
       await reconcile($)
       await refresh($)
       if (e.usage) {
@@ -250,12 +280,14 @@ export const register: Register = on => {
         await update($, lastTurn, () => ({ input: u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens, window }))
       }
     }
+    await alertCheck($)
     return next(e)
   }).catch(($, e, next) => next(e))
 
   // The engine's own fill figure, kept fresh on every measurement it raises.
   on('session.measure', async ($, e, next) => {
     await update($, context, () => e.context)
+    await alertCheck($)
     return next(e)
   }).catch(($, e, next) => next(e))
 

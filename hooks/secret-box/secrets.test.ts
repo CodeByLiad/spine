@@ -146,3 +146,32 @@ test('the tool description carries the usage rules the removed skill held', asyn
   expect(d).toMatch(/git add/)
   expect(d.length).toBeLessThan(2000)
 })
+
+test('redactText stays linear when a keyword repeats back to back, the shape of minified code and base64', async () => {
+  for (const [name, input] of [
+    ['KEY x 20000', 'KEY'.repeat(20000)],
+    ['KEYabcde x 8000', 'KEYabcde'.repeat(8000)],
+    ['token x 10000', 'token'.repeat(10000)],
+    ['secret_ x 10000', 'secret_'.repeat(10000)],
+  ] as const) {
+    const t0 = Date.now()
+    redactText(input, new Map())
+    expect([name, Date.now() - t0 < 400]).toEqual([name, true])
+  }
+})
+
+test('redactText still finds long variable names that carry a keyword', async () => {
+  expect(redactText('STRIPE_LIVE_SECRET_KEY_PRODUCTION=abcdefgh12345', new Map())).toBe('STRIPE_LIVE_SECRET_KEY_PRODUCTION=[secret:redacted]')
+  expect(redactText('my_api_key_for_the_billing_service: "abcdefgh12345"', new Map())).toBe('my_api_key_for_the_billing_service: "[secret:redacted]"')
+})
+
+test('redactDeep handles a result of 20000 short strings with 100 known values in under two seconds', async () => {
+  const known = parseEnv(Array.from({ length: 100 }, (_, i) => `SECRET_${i}=value-number-${i}-xxxxxxxxxx`).join(String.fromCharCode(10)))
+  const strings = Array.from({ length: 20000 }, (_, i) => `short result line ${i} with nothing secret`)
+  strings[5] = 'has value-number-42-xxxxxxxxxx inside'
+  const t0 = Date.now()
+  const out = redactDeep({ stdout: strings }, known) as { stdout: string[] }
+  expect(Date.now() - t0 < 2000).toBe(true)
+  expect(out.stdout[5]).toBe('has [secret:SECRET_42] inside')
+  expect(out.stdout[6]).toBe(strings[6])
+})

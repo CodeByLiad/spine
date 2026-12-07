@@ -174,6 +174,24 @@ already reports (`agent.spawn`, the agent's own `tool.call`s and `turn.complete`
 `monitor: off` in `.spine/display.md`; `progress: off` does not hide agent rows. Tool counts cover tool
 calls the engine attributes to that agent.
 
+### Alerts
+
+Toasts for three thresholds, each in minutes or percent, set in `.spine/display.md`:
+
+| Line | Default | Toast |
+|---|---|---|
+| `alert-memory: 70` | 70 | `memory 71% · /compact soon`, once when the fill reaches it; it re-arms after the fill drops 5 points below |
+| `alert-agent: 15` | 15 min | `implementer has been running 16m`, once per agent |
+| `alert-reply: 10` | 10 min | `no reply for 11m while 2 agents work`, once until the next reply |
+
+`off` silences one (`alert-agent: off`); `alerts: off` silences all. `monitor: off` also silences the agent and
+reply alerts, `economy: off` the memory one. At most 3 toasts per check.
+
+They add no timer: they are checked on events that already run (a context measurement, a finished turn, and the
+one 5 s redraw that exists while an agent row is showing). So the reply alert can only fire while an agent is
+running, which is the case it exists for. A permanent "time since last reply" readout is not drawn: the NOW line
+already shows how long the task has run, and a gap only matters when it is long, which is what the toast says.
+
 ### Token economy
 
 - **Memory**: the gauge on line 1 is the engine's own context-fill figure (`session.measure`); before the
@@ -215,9 +233,27 @@ which the Assert Gate hashes.) There is no slash command to show or hide it.
 - The pill tick is `🗸` (U+1F5F8), a thin single-width text tick. `✓` (U+2713) drew as a square-root sign in
   Cascadia and `✔` (U+2714) as a double-width colour emoji. A mod cannot test what a font draws, so if yours
   shows `🗸` badly, put `tick: ✓` (any one or two characters, e.g. `tick: v`) in `.spine/display.md`.
-- Tested on Claude Code 2.1.302: the mod loads next to Spine's gates and start-up hook, and
-  `claude plugin test` passes. Older versions are untested, and so is what they do with the
-  `modules` entry.
+- **Versions that passed.** Lowest: **Claude Code 2.1.302** (terminal CLI), checked by eye in CMD, PowerShell
+  and Windows Terminal. Also **2.1.334** (desktop app), checked by eye. On both, the mod loads next to Spine's
+  gates and start-up hook, and `claude plugin test` and `claude plugin validate` pass. **Not tested:** anything
+  older than 2.1.302, and what an older install does with the `modules` entry (a version that has no mod loader
+  would most likely ignore it, but that is a guess); macOS and Linux; a light terminal theme (the colours are
+  fixed for dark); the VS Code and JetBrains extensions; the web app; a remote workspace; drawing under
+  `claude -p` (mods do not draw there, so only the hooks were exercised).
+
+**Cost, measured** on one Windows machine (Claude Code 2.1.302, `claude -p` stream-json with the Haiku model, 3
+alternating runs each, Spine off vs on; every other plugin was loaded in both). One process tree, sampled twice a
+second:
+
+| | Spine off | Spine on |
+|---|---|---|
+| Idle CPU (20 s, waiting for input), % of one core | 2.2 – 2.9 (mean 2.5) | 1.8 – 3.3 (mean 2.7) |
+| Idle memory, peak | 772 – 785 MB | 773 – 778 MB |
+| Busy turn (8 tool calls, about 20 s): CPU seconds | 1.9 – 3.0 (mean 2.3) | 1.8 – 3.5 (mean 2.5) |
+| Busy turn: peak memory | 840 – 859 MB (mean 849) | 848 – 916 MB (mean 875) |
+
+The CPU difference is inside the run-to-run spread. Peak memory during a busy turn was about 25 MB higher with
+Spine on, and the ranges overlap. These runs draw nothing, so the cost of painting the band is not in them.
 
 ## Secret box
 
@@ -234,14 +270,25 @@ switch it off, and it has no off switch.
   Slack tokens, Google API keys, JWTs, private-key blocks, `Bearer` tokens, and the value in any
   `...KEY/TOKEN/SECRET/PASSWORD = value` line. Mod API 2.1.302 has no `$.session.redact`, so
   these are Spine's own patterns.
-- **Blocks:** Read, Write and Edit of a `.env` file; `git add` naming a `.env` file; `git add .`/`-A`/`-u`
-  and `git commit -a` while a `.env` exists that `git check-ignore` does not cover; a `git commit`
-  with a `.env` file staged; `git add` hidden in `$(...)`, backticks, `eval` or `sh -c`.
+- **Blocks:** Read, Write and Edit of a `.env` file (Windows `\` and `/` paths alike); `git add` naming a `.env`
+  file; `git add .`/`-A`/`-u`/`*` and `git commit -a` when `git ls-files --others --modified --exclude-standard`
+  says a `.env` file anywhere in the repo would be staged (one process, only for those commands); a `git commit`
+  with a `.env` file staged; `git add` hidden in `$(...)`, backticks, `eval` or `sh -c`. If git cannot list the
+  files, the command is blocked.
 - **Fails closed.** A check that errors withholds the tool result, drops the prompt, or blocks the
-  call. Oversized output is cut and a too-deeply nested result is withheld, never passed unscanned.
+  call. Oversized output is cut and a too-deeply nested result is withheld, never passed unscanned. A bug in the
+  display code never denies a call or drops a prompt: only the secret box can.
+
+**Scanner speed, measured** in the Claude Code runtime on this machine, one string of 1 MB (longer is cut at
+1 MB): typical log text 8 – 25 ms; 10 MB of text (cut to 1 MB) 28 ms; a token shape on every line 47 ms; the worst
+hostile input tried (`KEY` repeated 350,000 times) 120 ms. A result made of 20,000 short strings with 100 known
+values takes about 0.5 s. A repeated keyword used to make the scan quadratic (minutes for that input); the
+name after a keyword is now capped at 40 characters and a test pins it.
 
 **Known limits.** It cannot see a secret it has no value or shape for (a short or oddly formatted
-password not in `.env`). It does not stop Bash from writing a `.env` (`echo X=1 > .env`) or reading it
+password not in `.env`). Only the `.env` files in the folder Claude started in are read for values;
+one in a subfolder is blocked by name and by the git checks, but its values are not known to the redactor.
+It does not stop Bash from writing a `.env` (`echo X=1 > .env`) or reading it
 under another name. Redaction covers tool results and prompts, not file content already in the
 transcript before the mod loaded, and a value the user types after a Claude question is a prompt:
 it is redacted before the model reads it, but it is still typed into the terminal. Rotate any secret

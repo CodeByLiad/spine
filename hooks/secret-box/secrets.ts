@@ -39,16 +39,30 @@ const SHAPES: RegExp[] = [
   /\bAIza[0-9A-Za-z_-]{35}/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
 ]
+const TRIGGER = /BEGIN|sk-|github_pat_|gh[pousr]_|AKIA|ASIA|xox|AIza|eyJ|bearer|key|token|secret|passw|pwd/i
 const BEARER = /\b(Bearer\s+)(?!\[secret:)[A-Za-z0-9._~+/=-]{20,}/g
-// No left context on purpose: a leading `[A-Za-z0-9_]*` would make a long alphanumeric run quadratic.
-const NAMED_VALUE = /(KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD)([A-Za-z0-9_]*)(["']?\s*[=:]\s*["']?)(?!\[secret:)([^\s"'`,;]{8,})/gi
+// No left context, and the name after the keyword is capped at 40 characters: an unbounded run would make a repeated keyword (minified code, base64) quadratic.
+const NAMED_VALUE = /(KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD)([A-Za-z0-9_]{0,40})(["']?\s*[=:]\s*["']?)(?!\[secret:)([^\s"'`,;]{8,})/gi
+
+// Sorted once per secrets map, not once per string: a result can hold 100k strings.
+const sorted = new WeakMap<Secrets, [string, string][]>()
+function longestFirst(secrets: Secrets): [string, string][] {
+  let list = sorted.get(secrets)
+  if (list === undefined) {
+    list = [...secrets].sort((a, b) => b[0].length - a[0].length)
+    sorted.set(secrets, list)
+  }
+  return list
+}
 
 export function redactText(text: string, secrets: Secrets): string {
   let out = text.length > MAX_STRING ? text.slice(0, MAX_STRING) + '\n[secret box: output cut here]' : text
   // Longest first, so a value that contains a shorter value is hidden whole.
-  for (const [value, name] of [...secrets].sort((a, b) => b[0].length - a[0].length)) {
+  for (const [value, name] of longestFirst(secrets)) {
     if (out.includes(value)) out = out.split(value).join(`[secret:${name}]`)
   }
+  // Every pattern below needs one of these fragments, so a string with none of them skips them all (most strings).
+  if (!TRIGGER.test(out)) return out
   for (const shape of SHAPES) out = out.replace(shape, PLACEHOLDER)
   out = out.replace(BEARER, `$1${PLACEHOLDER}`)
   // A match that starts right after `[` is one of our own `[secret:NAME]` placeholders: leave it.

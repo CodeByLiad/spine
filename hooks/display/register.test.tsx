@@ -139,3 +139,46 @@ test('agent row: task label stripped, last tool with count, no "1 tools"', async
   expect(await ui.find({ type: 'Text', text: /1 tools/ })).toBeUndefined()
   await ui.unmount()
 })
+
+const toasts = (on: Parameters<typeof mock.clock>[0]) => {
+  const seen: string[] = []
+  ;(on as (e: string, h: unknown) => void)('ui.toast', (_$: never, e: { text: string }) => {
+    seen.push(e.text)
+    return { value: undefined }
+  })
+  return seen
+}
+
+test('alerts: an agent running past 15 minutes toasts once, from the existing redraw, with no new timer', async ($, on) => {
+  const clock = mock.clock(on, { now: 0 })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>base</Text>
+  })
+  const seen = toasts(on)
+  on('agent.spawn', () => ({ model: 'm', agentId: 'long' }))
+  await $.agent.spawn({ prompt: 'p', subagentType: 'spine-implementer', description: 'Task 1: x' })
+  await clock.advance(14 * 60_000)
+  expect(seen).toEqual([])
+  await clock.advance(2 * 60_000)
+  expect(seen).toEqual(['implementer has been running 15m'])
+  await clock.advance(10 * 60_000)
+  expect(seen.length).toBe(1)
+})
+
+test('alerts: memory at 70 percent toasts once when a turn completes', async ($, on) => {
+  beneath(on)
+  const seen = toasts(on)
+  on('turn.complete', () => ({ text: '' }))
+  await complete($ as never, { cache_read_input_tokens: 139000 })
+  await complete($ as never, { cache_read_input_tokens: 149000 })
+  expect(seen).toEqual(['memory 70% · /compact soon'])
+})
+
+test('alerts: below the threshold nothing is toasted', async ($, on) => {
+  beneath(on)
+  const seen = toasts(on)
+  on('turn.complete', () => ({ text: '' }))
+  await complete($ as never, {})
+  expect(seen).toEqual([])
+})
