@@ -155,10 +155,10 @@ function fitAgents(avail: number, agents: number): { rows: number; more: boolean
 
 // Height sheds in order: agent rows, then the border, and only then the one-line form.
 // Width alone forces the one-line form while the window is wide enough for more.
-export function planLayout(input: { maxRows: number; columns: number; hasProg: boolean; agents: number }): Layout {
+export function planLayout(input: { maxRows: number; columns: number; hasProg: boolean; agents: number; econ?: boolean }): Layout {
   const compact: Layout = { mode: 'compact', rows: 0, more: false }
   if (input.columns < MIN_COLUMNS) return compact
-  const base = input.hasProg ? 2 : 0
+  const base = (input.hasProg ? 2 : 0) + (input.econ ? 1 : 0)
   for (const [mode, border] of [['box', 2], ['plain', 0]] as const) {
     const fit = fitAgents(input.maxRows - border - base, input.agents)
     if (fit) return { mode, ...fit }

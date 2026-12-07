@@ -9,6 +9,11 @@ declare module 'claude-code' {
       rows: { id: string; type: string; startedAt: number }[]
       sections: { progress: boolean; economy: boolean; monitor: boolean }
       tick: number
+      barMode: string
+      economy: { dropEffort: boolean }
+      context: { percent?: number; tokens?: number; window: number } | null
+      lastTurn: { input: number; window: number } | null
+      lastResponseAt: number | null
     }
   }
 }
