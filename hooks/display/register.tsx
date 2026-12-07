@@ -2,28 +2,20 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import { callTool, loadSecrets, promptFailure, registerSecretTool, submitPrompt, toolFailure } from '../secret-box/register'
-import {
-  type ContextReading,
-  type LastTurn,
-  cacheLeft,
-  contextView,
-  formatCountdown,
-  parseEconomy,
-} from './economy'
+import { taskOf } from './band'
+import { contextView, parseEconomy } from './economy'
 import { classifyPrompt, stepEffort } from './effort'
+import { drawBand } from './render'
 import { EFFORT_RULES } from './effort-rules'
 import {
   type BarMode,
   addRow,
-  bar,
   clip,
   computeProgress,
-  formatElapsed,
   glyphsFor,
   newestPlan,
   parseBarMode,
   parseDisplay,
-  planLayout,
   removeRow,
   touchRow,
 } from './model'
@@ -45,9 +37,13 @@ const tick = atom({ plugin: 'spine', key: 'tick' } as const, 0)
 const economy = atom({ plugin: 'spine', key: 'economy' } as const, { dropEffort: true })
 const context = atom({ plugin: 'spine', key: 'context' } as const, null)
 const lastTurn = atom({ plugin: 'spine', key: 'lastTurn' } as const, null)
-const lastResponseAt = atom({ plugin: 'spine', key: 'lastResponseAt' } as const, null)
 
 type Dollar = EngineInterface
+
+const taskField = (text: string) => {
+  const task = taskOf(text)
+  return task === null ? {} : { task }
+}
 
 // Module-level state: the host keeps the atoms; these are only the mod's own bookkeeping.
 const own = {
@@ -100,7 +96,7 @@ async function refresh($: Dollar) {
   }
 }
 
-// The only timer: coarse, and alive only while a subagent row or a warm-cache countdown is showing.
+// The only timer: coarse, and alive only while at least one subagent row is showing.
 function syncTimer($: Dollar, isActive: boolean) {
   if (isActive && own.timer === null) {
     own.timer = $.clock.every(TICK_MS, () => {
@@ -112,11 +108,8 @@ function syncTimer($: Dollar, isActive: boolean) {
   }
 }
 
-// Keep the timer matched to what is on screen: agent rows, or a cache countdown that has not reached cold.
 async function wake($: Dollar) {
-  const count = (await read($, rows)).length
-  const left = cacheLeft(await read($, lastResponseAt), await $.clock.now())
-  syncTimer($, count > 0 || (left !== null && left > 0))
+  syncTimer($, (await read($, rows)).length > 0)
 }
 
 // Drop rows the engine no longer lists as live (an aborted agent that never completed).
@@ -169,7 +162,7 @@ export const register: Register = on => {
     const id = 'agentId' in spawned ? spawned.agentId : undefined
     if (id) {
       const startedAt = await $.clock.now()
-      await update($, rows, list => addRow(list, { id, type: e.subagentType, startedAt, desc: clip(e.description ?? '', 60) }))
+      await update($, rows, list => addRow(list, { id, type: e.subagentType, startedAt, desc: clip(e.description ?? '', 60), ...taskField(e.description ?? '') }))
       await wake($)
     }
     return spawned
@@ -186,9 +179,6 @@ export const register: Register = on => {
         const u = e.usage
         const window = (await read($, context))?.window ?? DEFAULT_WINDOW
         await update($, lastTurn, () => ({ input: u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens, window }))
-        const at = await $.clock.now()
-        await update($, lastResponseAt, () => at)
-        await wake($)
       }
     }
     return next(e)
@@ -217,83 +207,15 @@ export const register: Register = on => {
     const prog = show.progress ? await read($, progress) : null
     const agents = show.monitor ? await read($, rows) : []
     await read($, tick)
-    const now = await $.clock.now()
     const ctx = show.economy ? contextView(await read($, context), await read($, lastTurn)) : null
-    const left = show.economy ? cacheLeft(await read($, lastResponseAt), now) : null
-    const hasEcon = ctx !== null || left !== null
-    if (prog === null && agents.length === 0 && !hasEcon) return next(e)
-
-    const { Box, Text } = $.ui.resolve(e)
-    const g = glyphsFor((await read($, barMode)) as BarMode)
-    const layout = planLayout({ maxRows: e.props.maxRows, columns: e.props.bodyColumns, hasProg: prog !== null, agents: agents.length, econ: hasEcon, head: agents.length > 0 })
-    const shown = agents.slice(0, layout.rows)
-    const more = layout.more ? agents.length - shown.length : 0
-    const est = ctx?.est ? ' est.' : ''
-
-    if (layout.mode === 'compact') {
-      const parts: string[] = []
-      if (prog) parts.push(`${prog.done}/${prog.total} ${prog.percent}%`, prog.active ? `T${prog.active.n}` : `${g.done} done`)
-      if (agents.length > 0) parts.push(`${g.run} ${agents.length} agent${agents.length === 1 ? '' : 's'}`)
-      if (ctx) parts.push(`ctx ${ctx.percent}%${est}${ctx.hint ? ' /compact' : ''}`)
-      return (
-        <Text wrap="truncate-end" color="suggestion">
-          {`${g.active} ${parts.join(' | ')}`}
-        </Text>
-      )
-    }
-
-    const width = Math.min(24, Math.max(8, e.props.bodyColumns - 40))
-    const barText = prog ? bar(prog.done, prog.total, width, g) : ''
-    const cut = barText.indexOf(g.empty)
-    const filled = cut < 0 ? barText : barText.slice(0, cut)
-    const rest = cut < 0 ? '' : barText.slice(cut)
-
-    return (
-      <Box
-        flexDirection="column"
-        {...(layout.mode === 'box' ? { borderStyle: 'round', borderColor: 'suggestion', paddingX: 1 } : {})}
-      >
-        {prog ? (
-          <Box key="bar">
-            <Text bold color="suggestion">{'PROGRESS '}</Text>
-            <Text color="success">{filled}</Text>
-            <Text dimColor>{rest}</Text>
-            <Text>{` ${prog.done}/${prog.total} `}</Text>
-            <Text bold>{`${prog.percent}%`}</Text>
-          </Box>
-        ) : null}
-        {prog ? (
-          prog.active ? (
-            <Text key="active" color="warning" wrap="truncate-end">{`${g.active} Task ${prog.active.n}: ${prog.active.name}`}</Text>
-          ) : (
-            <Text key="active" color="success">{`${g.done} all tasks done`}</Text>
-          )
-        ) : null}
-        {hasEcon ? (
-          <Box key="economy">
-            <Text bold color="suggestion">{'ECONOMY '}</Text>
-            {ctx ? <Text color={ctx.hint ? 'warning' : undefined}>{`context ${ctx.percent}%${est}`}</Text> : null}
-            {ctx?.hint ? <Text color="warning" bold>{'  consider /compact'}</Text> : null}
-            {left !== null ? <Text dimColor>{`${ctx ? '  ' : ''}cache ${formatCountdown(left)} est.`}</Text> : null}
-          </Box>
-        ) : null}
-        {agents.length > 0 ? (
-          <Box key="agents">
-            <Text bold color="suggestion">{'AGENTS '}</Text>
-            <Text dimColor>{`${agents.length} running`}</Text>
-          </Box>
-        ) : null}
-        {shown.map(r => (
-          <Box key={r.id}>
-            <Text color="warning">{`${g.run} `}</Text>
-            <Text>{r.type}</Text>
-            {r.desc ? <Text dimColor wrap="truncate-end">{` ${clip(r.desc, Math.max(10, e.props.bodyColumns - 52))}`}</Text> : null}
-            {r.tools ? <Text dimColor>{` ${r.tools} tools${r.last ? ` (${r.last})` : ''}`}</Text> : null}
-            <Text dimColor>{` ${formatElapsed(now - r.startedAt)}`}</Text>
-          </Box>
-        ))}
-        {more > 0 ? <Text key="more" dimColor>{`+${more} more`}</Text> : null}
-      </Box>
-    )
+    if (prog === null && agents.length === 0 && ctx === null) return next(e)
+    return drawBand($, e, {
+      prog,
+      planName: await read($, planName),
+      agents,
+      ctx,
+      g: glyphsFor((await read($, barMode)) as BarMode),
+      now: await $.clock.now(),
+    })
   }).catch(($, e, next) => next(e))
 }

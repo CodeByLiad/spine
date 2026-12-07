@@ -1,0 +1,183 @@
+import { expect, test } from 'claude-code/testing'
+
+import { chooseLayout, countByType, foldPills, groupAgents, memGauge, planTitle, shortType, stripTask, taskOf, typeColor } from './band'
+
+const items = (n: number, doneUpTo: number) => Array.from({ length: n }, (_, i) => ({ n: i + 1, done: i + 1 <= doneUpTo }))
+const labels = (p: { label: string }[]) => p.map(x => x.label)
+
+test('planTitle turns a plan filename into a name', async () => {
+  expect(planTitle('2026-12-07-billing-service.md')).toBe('Billing service')
+  expect(planTitle('2026-12-07-x.md')).toBe('X')
+  expect(planTitle(null)).toBe('')
+  expect(planTitle('notes.md')).toBe('Notes')
+})
+
+test('taskOf reads "Task N" from an agent description', async () => {
+  expect(taskOf('Task 4: README section')).toBe(4)
+  expect(taskOf('implement task 12 - parser')).toBe(12)
+  expect(taskOf('Review Task 3')).toBe(3)
+  expect(taskOf('Final review of the branch')).toBeNull()
+  expect(taskOf('Tasks 4 and 5')).toBeNull()
+  expect(taskOf('Task four')).toBeNull()
+  expect(taskOf('')).toBeNull()
+})
+
+test('stripTask removes a leading "Task N" label and keeps the rest', async () => {
+  expect(stripTask('Task 4: README section')).toBe('README section')
+  expect(stripTask('Task 4 - README')).toBe('README')
+  expect(stripTask('Task 4')).toBe('')
+  expect(stripTask('Write docs')).toBe('Write docs')
+})
+
+test('shortType drops the spine- prefix', async () => {
+  expect(shortType('spine-task-reviewer')).toBe('task-reviewer')
+  expect(shortType('Explore')).toBe('Explore')
+})
+
+test('foldPills: everything fits, nothing folds', async () => {
+  const p = foldPills(items(4, 3), 4, 100)
+  expect(labels(p)).toEqual(['✓1', '✓2', '✓3', '▶4'])
+  expect(p.map(x => x.state)).toEqual(['done', 'done', 'done', 'now'])
+})
+
+test('foldPills: pills are labelled ✓N, ▶N and N', async () => {
+  expect(labels(foldPills(items(10, 7), 8, 200))).toEqual(['✓1', '✓2', '✓3', '✓4', '✓5', '✓6', '✓7', '▶8', '9', '10'])
+})
+
+test('foldPills: the oldest done pills fold into one, only as far as needed', async () => {
+  // full width is 39; the fewest folded pills that fit 30 is four
+  expect(labels(foldPills(items(10, 7), 8, 30))).toEqual(['✓1–4', '✓5', '✓6', '✓7', '▶8', '9', '10'])
+  expect(labels(foldPills(items(10, 7), 8, 38))[0]).toBe('✓1–2')
+})
+
+test('foldPills: still too wide, the upcoming tail becomes +N', async () => {
+  expect(labels(foldPills(items(10, 7), 8, 14))).toEqual(['✓1–7', '▶8', '+2'])
+})
+
+test('foldPills: never drops the current pill, even when nothing fits', async () => {
+  expect(labels(foldPills(items(10, 7), 8, 1))).toEqual(['✓1–7', '▶8'])
+})
+
+test('foldPills: one done pill never folds, and a finished plan folds to one pill', async () => {
+  expect(labels(foldPills(items(3, 1), 2, 12))).toEqual(['✓1', '▶2', '3'])
+  expect(labels(foldPills(items(3, 1), 2, 9))).toEqual(['✓1', '▶2'])
+  expect(labels(foldPills(items(6, 6), null, 8))).toEqual(['✓1–6'])
+  expect(labels(foldPills(items(3, 3), null, 100))).toEqual(['✓1', '✓2', '✓3'])
+})
+
+test('foldPills: only the leading run of done tasks folds', async () => {
+  const mixed = [
+    { n: 1, done: true },
+    { n: 2, done: true },
+    { n: 3, done: false },
+    { n: 4, done: true },
+  ]
+  expect(labels(foldPills(mixed, 3, 14))).toEqual(['✓1–2', '▶3', '✓4'])
+})
+
+test('foldPills: an empty plan is no pills', async () => {
+  expect(foldPills([], null, 50)).toEqual([])
+})
+
+const row = (id: string, type: string, startedAt: number, task?: number) => ({ id, type, startedAt, ...(task === undefined ? {} : { task }) })
+
+test('groupAgents: the active task gets up to 3 rows, longest-running first', async () => {
+  const rows = [row('d', 'spine-implementer', 40, 4), row('a', 'spine-implementer', 10, 4), row('c', 'spine-task-reviewer', 30, 4), row('b', 'spine-task-reviewer', 20, 4)]
+  const g = groupAgents(rows, 4)
+  expect(g.shown.map(r => r.id)).toEqual(['a', 'b', 'c'])
+  expect(g.also).toEqual([{ type: 'implementer', count: 1 }])
+})
+
+test('groupAgents: agents on other tasks or none go to the grouped line, by type', async () => {
+  const rows = [
+    row('a', 'spine-implementer', 1, 4),
+    ...Array.from({ length: 14 }, (_, i) => row('r' + i, 'spine-task-reviewer', 10 + i, 3)),
+    ...Array.from({ length: 3 }, (_, i) => row('i' + i, 'spine-implementer', 30 + i)),
+    row('f', 'spine-final-reviewer', 50),
+  ]
+  const g = groupAgents(rows, 4)
+  expect(g.shown.map(r => r.id)).toEqual(['a'])
+  expect(g.also).toEqual([
+    { type: 'task-reviewer', count: 14 },
+    { type: 'implementer', count: 3 },
+    { type: 'final-reviewer', count: 1 },
+  ])
+})
+
+test('groupAgents: equal counts sort by type name', async () => {
+  const g = groupAgents([row('a', 'spine-b', 1), row('b', 'spine-a', 2)], 9)
+  expect(g.also.map(x => x.type)).toEqual(['a', 'b'])
+})
+
+test('groupAgents: with no active task the three longest-running show and the rest group', async () => {
+  const rows = [row('a', 'x', 5), row('b', 'x', 1), row('c', 'y', 3), row('d', 'y', 9)]
+  const g = groupAgents(rows, null)
+  expect(g.shown.map(r => r.id)).toEqual(['b', 'c', 'a'])
+  expect(g.also).toEqual([{ type: 'y', count: 1 }])
+})
+
+test('groupAgents: nothing running is nothing to show', async () => {
+  expect(groupAgents([], 4)).toEqual({ shown: [], also: [] })
+})
+
+test('groupAgents: 20 agents build only 3 rows', async () => {
+  const rows = Array.from({ length: 20 }, (_, i) => row('a' + i, 'spine-task-reviewer', i, 8))
+  expect(groupAgents(rows, 8).shown.length).toBe(3)
+  expect(groupAgents(rows, 8).also).toEqual([{ type: 'task-reviewer', count: 17 }])
+})
+
+const L = (maxRows: number, columns = 100, agentRows = 0, hasAlso = false, hasProg = true) =>
+  chooseLayout({ maxRows, columns, agentRows, hasAlso, hasProg })
+
+test('chooseLayout: roomy and wide draws the card', async () => {
+  expect(L(12, 100, 3, true)).toBe('card')
+  expect(L(4)).toBe('card')
+})
+
+test('chooseLayout: the card needs line 1, its border, the NOW line, each agent row and the also line', async () => {
+  expect(L(8, 100, 3, true)).toBe('card')
+  expect(L(7, 100, 3, true)).toBe('rich')
+  expect(L(5, 100, 1, false)).toBe('card')
+  expect(L(4, 100, 1, false)).toBe('rich')
+})
+
+test('chooseLayout: a short window falls back to the 3-line form, then to one line', async () => {
+  expect(L(3, 100, 2, true)).toBe('rich')
+  expect(L(2, 100, 2, true)).toBe('line')
+  expect(L(0)).toBe('line')
+})
+
+test('chooseLayout: under 60 columns is always the one-line form', async () => {
+  expect(L(40, 59, 3, true)).toBe('line')
+  expect(L(40, 60, 3, true)).toBe('card')
+})
+
+test('chooseLayout: without a plan a short window is one line', async () => {
+  expect(L(12, 100, 2, false, false)).toBe('card')
+  expect(L(3, 100, 2, false, false)).toBe('line')
+})
+
+test('memGauge fills ten cells, and is hot from 70 percent', async () => {
+  expect(memGauge(7)).toEqual({ filled: 1, cells: 10, isHot: false })
+  expect(memGauge(0)).toEqual({ filled: 0, cells: 10, isHot: false })
+  expect(memGauge(41)).toEqual({ filled: 4, cells: 10, isHot: false })
+  expect(memGauge(69).isHot).toBe(false)
+  expect(memGauge(70)).toEqual({ filled: 7, cells: 10, isHot: true })
+  expect(memGauge(100)).toEqual({ filled: 10, cells: 10, isHot: true })
+  expect(memGauge(250).filled).toBe(10)
+})
+
+test('typeColor gives each Spine agent its own theme colour and a default', async () => {
+  const c = ['spine-implementer', 'spine-task-reviewer', 'spine-final-reviewer', 'spine-fix'].map(typeColor)
+  expect(new Set(c).size).toBe(4)
+  expect(typeColor('Explore')).toBe('text')
+})
+
+test('countByType counts every agent by short type, biggest group first', async () => {
+  const rows = [row('a', 'spine-implementer', 1), row('b', 'spine-task-reviewer', 2), row('c', 'spine-task-reviewer', 3)]
+  expect(countByType(rows)).toEqual([
+    { type: 'task-reviewer', count: 2 },
+    { type: 'implementer', count: 1 },
+  ])
+  expect(countByType([])).toEqual([])
+})

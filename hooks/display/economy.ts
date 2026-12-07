@@ -1,9 +1,7 @@
-// Pure model for the token-economy section: effort drop, context fill, cache countdown.
+// Pure model for the token-economy section: effort drop and context fill.
 // No engine calls, so it is unit-tested directly.
 
 export const COMPACT_AT = 70
-// Anthropic's default prompt-cache lifetime. The mod cannot read the real expiry, so every countdown is an estimate.
-export const CACHE_TTL_MS = 5 * 60 * 1000
 
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
@@ -31,17 +29,6 @@ export function contextView(real: ContextReading | undefined, last: LastTurn | n
     return { percent: p, est: true, hint: p >= COMPACT_AT }
   }
   return null
-}
-
-export function cacheLeft(lastResponseAt: number | null, now: number): number | null {
-  if (lastResponseAt === null) return null
-  return Math.max(0, CACHE_TTL_MS - Math.max(0, now - lastResponseAt))
-}
-
-export function formatCountdown(ms: number): string {
-  const s = Math.ceil(ms / 1000)
-  if (s <= 0) return 'cold'
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
 const MAX_LINES = 2000

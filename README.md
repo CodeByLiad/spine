@@ -122,9 +122,19 @@ A read-only band above the prompt. It observes Spine and changes none of it: no 
 workflow or ledger format is touched. It lives in `hooks/display/` and loads through the
 `modules` entry in `hooks/hooks.json`.
 
-**It shows** an overall bar with done/total and percent, the active task, and one row per
-running subagent (agent type and elapsed time, at most 4 rows, then `+N more`). It is hidden
-when there is nothing to show, and collapses to one line in a narrow window.
+**It shows** (Stepper + live card):
+- **Line 1:** `◆ SPINE`, the plan name, one numbered pill per task (done green `✓N`, current amber `▶N`,
+  upcoming grey `N`), `done/total` with the percent, then `memory` with a 10-cell gauge and its percent.
+  When the pills do not fit the width, the oldest done ones fold into one pill (`✓1–6`), then the tail
+  becomes `+N`. The current pill always stays.
+- **The card** under it, with an amber rounded border: `▶ NOW  Task N · <name>`, then up to 3 rows for the
+  agents working on that task (dot, agent type, what it is doing with the last tool and a count, elapsed;
+  longest-running first), then one dim line `also running: 14 task-reviewer · 3 implementer · ... ·
+  /tasks to see all`, grouped by type and only when other agents run. An agent belongs to a task when
+  its Agent-tool description contains `Task N`; otherwise it counts only in the grouped line.
+- **Short window:** a 3-line form (segment track with `▶N`, a `NOW` line, `MEM` plus grouped `AGENTS`).
+  **Under 60 columns:** one line. Hidden when there is nothing to show.
+- If the band is hidden, click "plugin panel hidden" or press Ctrl+X Ctrl+A to bring it back.
 
 **Where the numbers come from** (it adds no data of its own):
 - Plan: the file with the newest date in its name under `docs/spine/plans/`. Total is the
@@ -138,23 +148,16 @@ when there is nothing to show, and collapses to one line in a narrow window.
 
 ### Agent monitor
 
-An `AGENTS n running` header over one row per running subagent: type, its task description (the
-`description` of the spawn), tool calls made so far with the last tool's name, and elapsed time.
-It reads only what the engine already reports (`agent.spawn`, the agent's own `tool.call`s and
-`turn.complete`). Hide it with `monitor: off` in `.spine/display.md`; `progress: off` no longer hides
-agent rows. Tool counts cover tool calls the engine attributes to that agent.
+The agent rows and the grouped line in the card, described above. They read only what the engine
+already reports (`agent.spawn`, the agent's own `tool.call`s and `turn.complete`). Hide them with
+`monitor: off` in `.spine/display.md`; `progress: off` does not hide agent rows. Tool counts cover tool
+calls the engine attributes to that agent.
 
 ### Token economy
 
-One extra row in the band: `ECONOMY context 42%  cache 4:12 est.`.
-
-- **Context**: the engine's own fill figure (`session.measure`), shown as real. Before the engine
-  has one, the last turn's input tokens over the window, marked `est.`. At 70% or more the row
-  adds `consider /compact`. Spine never compacts for you.
-- **Cache countdown**: always `est.`. Mod API 2.1.302 has no prompt-cache expiry (no
-  `promptCache`), so it counts 5 minutes from the last main-loop response. `cold` means the
-  estimate ran out. The only timer stays one 5 s redraw, alive while the countdown runs or an
-  agent row shows.
+- **Memory**: the gauge on line 1 is the engine's own context-fill figure (`session.measure`); before the
+  engine has one, the last turn's input tokens over the window. At 70% or more it turns amber and adds
+  `— /compact soon`. Spine never compacts for you. There is no cache countdown.
 - **Effort drop**: only for a *simple* prompt: 120 characters or less and starting with `rename`,
   `move`, `delete`, `what is` or `show`. The main loop's steps for that turn run one effort level
   lower, never below `low`, never up. Left alone: short replies (`ok`, `yes`), slash commands,
@@ -162,7 +165,7 @@ One extra row in the band: `ECONOMY context 42%  cache 4:12 est.`.
   effort budget. Word lists and the threshold are in `hooks/display/effort-rules.ts`. A decision
   and each change is written to the debug log (`claude --debug`, lines `spine economy: ...`; the
   prompt text is never logged). Turn it off with `effort: keep` in `.spine/display.md`; hide the
-  row with `economy: off`.
+  memory gauge with `economy: off`.
 - Not built: no Haiku compaction, no usage-limit warnings.
 
 **Known limits**
@@ -184,7 +187,8 @@ which the Assert Gate hashes.) There is no slash command to show or hide it.
   `bar: ascii` in `.spine/display.md` (`# - >`). Values: `auto | blocks | ascii`; `auto` is blocks.
   A mod cannot detect the terminal: `$.env.get("WT_SESSION")` returns `undefined` even in Windows
   Terminal, so there is no automatic fallback.
-- Colours follow your theme, and every state also has a glyph or text marker.
+- Colours are theme keys and follow your theme, and every state also has a glyph or text marker. Pills use a
+  text background colour (`backgroundColor`), which the 2.1.302 mod API supports.
 - Tested on Claude Code 2.1.302: the mod loads next to Spine's gates and start-up hook, and
   `claude plugin test` passes. Older versions are untested, and so is what they do with the
   `modules` entry.

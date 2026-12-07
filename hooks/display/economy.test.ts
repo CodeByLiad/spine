@@ -2,11 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import {
   COMPACT_AT,
-  CACHE_TTL_MS,
-  cacheLeft,
   contextView,
   dropEffort,
-  formatCountdown,
   parseEconomy,
 } from './economy'
 
@@ -48,24 +45,6 @@ test('contextView raises the compact hint at 70 percent and above', async () => 
 test('contextView clamps a wild percent into 0 to 100', async () => {
   expect(contextView({ percent: 180, window: 1 }, null)?.percent).toBe(100)
   expect(contextView({ percent: -5, window: 1 }, null)?.percent).toBe(0)
-})
-
-test('cacheLeft counts down from the last response and expires', async () => {
-  expect(cacheLeft(1000, 1000)).toBe(CACHE_TTL_MS)
-  expect(cacheLeft(1000, 1000 + 60000)).toBe(CACHE_TTL_MS - 60000)
-  expect(cacheLeft(1000, 1000 + CACHE_TTL_MS)).toBe(0)
-  expect(cacheLeft(1000, 1000 + CACHE_TTL_MS + 5)).toBe(0)
-})
-
-test('cacheLeft is null with no response yet', async () => {
-  expect(cacheLeft(null, 5)).toBeNull()
-})
-
-test('formatCountdown is m:ss, and cold at zero', async () => {
-  expect(formatCountdown(300000)).toBe('5:00')
-  expect(formatCountdown(61000)).toBe('1:01')
-  expect(formatCountdown(9000)).toBe('0:09')
-  expect(formatCountdown(0)).toBe('cold')
 })
 
 test('parseEconomy: effort drop is on by default and `effort: keep` turns it off', async () => {
