@@ -35,15 +35,15 @@ a gate.
 ## Install
 
 ```
-/plugin marketplace add mdliad-se/spine
-/plugin install spine
+/plugin marketplace add CodeByLiad/spine
+/plugin install spine@spine-marketplace
 ```
-Restart the session. (Private repo — installers need access granted on `mdliad-se/spine`.)
+Restart the session. (Private repo — installers need access granted on `CodeByLiad/spine`.)
 
 **Local development** (working on Spine itself, no GitHub round-trip):
 ```
 /plugin marketplace add /path/to/Spine Plugin
-/plugin install spine
+/plugin install spine@spine-marketplace
 ```
 
 > **Conflict:** Spine absorbs Superpowers — running both clashes (duplicate bootstraps,
