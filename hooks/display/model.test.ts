@@ -9,8 +9,9 @@ import {
   newestPlan,
   parseBarMode,
   parseDisplay,
+  parseClock,
+  parseTick,
   parseLedgerDone,
-  planLayout,
   parseTasks,
   pickGlyphs,
   removeRow,
@@ -65,7 +66,17 @@ test('parseLedgerDone reads both ledger formats', async () => {
 
 test('computeProgress counts done, percent and the lowest undone task', async () => {
   const p = computeProgress(PLAN, 'Task 1: complete (x)\n[3] DONE y z')
-  expect(p).toEqual({ total: 3, done: 2, percent: 67, active: { n: 2, name: 'Band' } })
+  expect(p).toEqual({
+    total: 3,
+    done: 2,
+    percent: 67,
+    active: { n: 2, name: 'Band' },
+    items: [
+      { n: 1, done: true },
+      { n: 2, done: false },
+      { n: 3, done: true },
+    ],
+  })
 })
 
 test('a ledger line for a task absent from the plan is not counted', async () => {
@@ -76,7 +87,17 @@ test('a ledger line for a task absent from the plan is not counted', async () =>
 test('computeProgress is null with no tasks and active is null when all done', async () => {
   expect(computeProgress('# empty', 'Task 1: complete')).toBeNull()
   const all = computeProgress(PLAN, 'Task 1: complete\nTask 2: complete\nTask 3: complete')
-  expect(all).toEqual({ total: 3, done: 3, percent: 100, active: null })
+  expect(all).toEqual({
+    total: 3,
+    done: 3,
+    percent: 100,
+    active: null,
+    items: [
+      { n: 1, done: true },
+      { n: 2, done: true },
+      { n: 3, done: true },
+    ],
+  })
 })
 
 test('hostile input stays fast and bounded', async () => {
@@ -150,48 +171,6 @@ test('parseBarMode: auto | blocks | ascii, anything else is auto, last line wins
   expect(parseBarMode('bar: ascii\nbar: blocks')).toBe('blocks')
 })
 
-const L = (maxRows: number, agents: number, hasProg = true, columns = 100) =>
-  planLayout({ maxRows, columns, hasProg, agents })
-
-test('planLayout: roomy and wide draws the full box with every agent row', async () => {
-  expect(L(12, 1)).toEqual({ mode: 'box', rows: 1, more: false })
-  expect(L(12, 6)).toEqual({ mode: 'box', rows: 4, more: true })
-})
-
-test('planLayout: a short window keeps the box and an agent row before anything else goes', async () => {
-  expect(L(6, 1)).toEqual({ mode: 'box', rows: 1, more: false })
-  expect(L(5, 1)).toEqual({ mode: 'box', rows: 1, more: false })
-  expect(L(4, 1)).toEqual({ mode: 'plain', rows: 1, more: false })
-})
-
-test('planLayout: drops the border, then rows, before going one-line', async () => {
-  expect(L(5, 3)).toEqual({ mode: 'plain', rows: 3, more: false })
-  expect(L(5, 6)).toEqual({ mode: 'plain', rows: 2, more: true })
-  expect(L(2, 1)).toEqual({ mode: 'compact', rows: 0, more: false })
-  expect(L(1, 0)).toEqual({ mode: 'compact', rows: 0, more: false })
-})
-
-test('planLayout: only a narrow window forces the one-line form while height allows more', async () => {
-  expect(L(40, 2, true, 40).mode).toBe('compact')
-  expect(L(40, 2, true, 60).mode).toBe('box')
-})
-
-test('planLayout: without a plan only agent rows are drawn', async () => {
-  expect(L(4, 2, false)).toEqual({ mode: 'box', rows: 2, more: false })
-  expect(L(3, 0, true)).toEqual({ mode: 'plain', rows: 0, more: false })
-})
-
-test('planLayout: an economy row counts against the height like a progress row', async () => {
-  const E = (maxRows: number, agents: number, econ: boolean, hasProg = true) =>
-    planLayout({ maxRows, columns: 100, hasProg, agents, econ })
-  expect(E(12, 1, true)).toEqual({ mode: 'box', rows: 1, more: false })
-  expect(E(6, 1, true)).toEqual({ mode: 'box', rows: 1, more: false })
-  expect(E(5, 1, true)).toEqual({ mode: 'plain', rows: 1, more: false })
-  expect(E(3, 0, true, false)).toEqual({ mode: 'box', rows: 0, more: false })
-  expect(E(2, 0, true, false)).toEqual({ mode: 'plain', rows: 0, more: false })
-  expect(E(0, 0, true, false)).toEqual({ mode: 'compact', rows: 0, more: false })
-})
-
 test('touchRow counts a tool call and remembers the last tool for that agent only', async () => {
   const rows = [
     { id: 'a', type: 't', startedAt: 1 },
@@ -217,10 +196,18 @@ test('clip shortens to a width with an ellipsis and keeps short text whole', asy
   expect(clip('line\nbreak', 20)).toBe('line break')
 })
 
-test('planLayout: an agents header row counts against the height', async () => {
-  const H = (maxRows: number, agents: number) => planLayout({ maxRows, columns: 100, hasProg: false, agents, head: true })
-  expect(H(12, 2)).toEqual({ mode: 'box', rows: 2, more: false })
-  expect(H(5, 2)).toEqual({ mode: 'box', rows: 2, more: false })
-  expect(H(4, 2)).toEqual({ mode: 'plain', rows: 2, more: false })
-  expect(H(3, 4)).toEqual({ mode: 'plain', rows: 1, more: true })
+test('parseTick: a one or two character override, last valid line wins, else null', async () => {
+  expect(parseTick('')).toBeNull()
+  expect(parseTick('tick: ✓')).toBe('✓')
+  expect(parseTick('tick = v')).toBe('v')
+  expect(parseTick(['tick: ✓', 'tick: √'].join(String.fromCharCode(10)))).toBe('√')
+  expect(parseTick('tick: toolong')).toBeNull()
+  expect(parseTick('progress: off')).toBeNull()
+})
+
+test('parseClock: same one or two character override for the estimate icon', async () => {
+  expect(parseClock('')).toBeNull()
+  expect(parseClock('clock: ◔')).toBe('◔')
+  expect(parseClock('tick: v')).toBeNull()
+  expect(parseClock(['clock: a', 'clock: b'].join(String.fromCharCode(10)))).toBe('b')
 })

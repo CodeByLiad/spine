@@ -2,8 +2,8 @@
 // It only reads what Spine already writes (plan files, .spine/progress.md); it adds no format.
 
 export type Task = { n: number; name: string }
-export type Progress = { total: number; done: number; percent: number; active: Task | null }
-export type Row = { id: string; type: string; startedAt: number; desc?: string; tools?: number; last?: string }
+export type Progress = { total: number; done: number; percent: number; active: Task | null; items: { n: number; done: boolean }[] }
+export type Row = { id: string; type: string; startedAt: number; task?: number; desc?: string; tools?: number; last?: string }
 export type Glyphs = { full: string; empty: string; active: string; done: string; run: string }
 
 // Scans are capped so a huge or hostile file cannot cost more than a bounded linear pass.
@@ -67,7 +67,7 @@ export function computeProgress(planText: string, ledgerText: string): Progress 
   const isDone = (t: Task) => ledger.has(t.n)
   const done = tasks.filter(isDone).length
   const active = tasks.filter(t => !isDone(t)).sort((a, b) => a.n - b.n)[0] ?? null
-  return { total: tasks.length, done, percent: Math.round((done / tasks.length) * 100), active }
+  return { total: tasks.length, done, percent: Math.round((done / tasks.length) * 100), active, items: tasks.map(t => ({ n: t.n, done: isDone(t) })) }
 }
 
 export function addRow(rows: readonly Row[], row: Row): Row[] {
@@ -108,7 +108,7 @@ export function formatElapsed(ms: number): string {
 export function pickGlyphs(ascii: boolean): Glyphs {
   return ascii
     ? { full: '#', empty: '-', active: '>', done: '+', run: '*' }
-    : { full: '█', empty: '░', active: '▶', done: '✓', run: '●' }
+    : { full: '█', empty: '░', active: '▶', done: '✔', run: '●' }
 }
 
 export function bar(done: number, total: number, width: number, g: Glyphs): string {
@@ -151,28 +151,21 @@ export function glyphsFor(mode: BarMode): Glyphs {
   return pickGlyphs(mode === 'ascii')
 }
 
-export type Layout = { mode: 'box' | 'plain' | 'compact'; rows: number; more: boolean }
+const glyphLine = (key: string) => new RegExp('^\\s*' + key + '\\s*[:=]\\s*(\\S{1,2})\\s*$', 'i')
+const TICK_LINE = glyphLine('tick')
+const CLOCK_LINE = glyphLine('clock')
 
-const MAX_AGENT_ROWS = 4
-const MIN_COLUMNS = 60
-
-// Rows left for agents once `used` rows are spent; null when even one row plus its "+N more" cannot fit.
-function fitAgents(avail: number, agents: number): { rows: number; more: boolean } | null {
-  const want = agents <= MAX_AGENT_ROWS ? agents : MAX_AGENT_ROWS + 1
-  if (want <= avail) return { rows: Math.min(agents, MAX_AGENT_ROWS), more: agents > MAX_AGENT_ROWS }
-  if (avail >= 2) return { rows: avail - 1, more: true }
-  return null
-}
-
-// Height sheds in order: agent rows, then the border, and only then the one-line form.
-// Width alone forces the one-line form while the window is wide enough for more.
-export function planLayout(input: { maxRows: number; columns: number; hasProg: boolean; agents: number; econ?: boolean; head?: boolean }): Layout {
-  const compact: Layout = { mode: 'compact', rows: 0, more: false }
-  if (input.columns < MIN_COLUMNS) return compact
-  const base = (input.hasProg ? 2 : 0) + (input.econ ? 1 : 0) + (input.head ? 1 : 0)
-  for (const [mode, border] of [['box', 2], ['plain', 0]] as const) {
-    const fit = fitAgents(input.maxRows - border - base, input.agents)
-    if (fit) return { mode, ...fit }
+function lastGlyph(text: string, line: RegExp): string | null {
+  let glyph: string | null = null
+  for (const l of lines(text)) {
+    const m = line.exec(l)
+    if (m) glyph = m[1]
   }
-  return compact
+  return glyph
 }
+
+// .spine/display.md `tick: <glyph>` swaps the pill tick for one the font draws better; the last valid line wins.
+export const parseTick = (text: string): string | null => lastGlyph(text, TICK_LINE)
+
+// .spine/display.md `clock: <glyph>` swaps the estimate icon, same rules.
+export const parseClock = (text: string): string | null => lastGlyph(text, CLOCK_LINE)
