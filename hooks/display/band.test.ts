@@ -36,33 +36,33 @@ test('shortType drops the spine- prefix', async () => {
 
 test('foldPills: everything fits, nothing folds', async () => {
   const p = foldPills(items(4, 3), 4, 100)
-  expect(labels(p)).toEqual(['✓1', '✓2', '✓3', '▶4'])
+  expect(labels(p)).toEqual(['✔1', '✔2', '✔3', '▶4'])
   expect(p.map(x => x.state)).toEqual(['done', 'done', 'done', 'now'])
 })
 
-test('foldPills: pills are labelled ✓N, ▶N and N', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 200))).toEqual(['✓1', '✓2', '✓3', '✓4', '✓5', '✓6', '✓7', '▶8', '9', '10'])
+test('foldPills: pills are labelled ✔N, ▶N and N', async () => {
+  expect(labels(foldPills(items(10, 7), 8, 200))).toEqual(['✔1', '✔2', '✔3', '✔4', '✔5', '✔6', '✔7', '▶8', '9', '10'])
 })
 
 test('foldPills: the oldest done pills fold into one, only as far as needed', async () => {
   // full width is 39; the fewest folded pills that fit 30 is four
-  expect(labels(foldPills(items(10, 7), 8, 30))).toEqual(['✓1–4', '✓5', '✓6', '✓7', '▶8', '9', '10'])
-  expect(labels(foldPills(items(10, 7), 8, 38))[0]).toBe('✓1–2')
+  expect(labels(foldPills(items(10, 7), 8, 30))).toEqual(['✔1–4', '✔5', '✔6', '✔7', '▶8', '9', '10'])
+  expect(labels(foldPills(items(10, 7), 8, 38))[0]).toBe('✔1–2')
 })
 
 test('foldPills: still too wide, the upcoming tail becomes +N', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 14))).toEqual(['✓1–7', '▶8', '+2'])
+  expect(labels(foldPills(items(10, 7), 8, 14))).toEqual(['✔1–7', '▶8', '+2'])
 })
 
 test('foldPills: never drops the current pill, even when nothing fits', async () => {
-  expect(labels(foldPills(items(10, 7), 8, 1))).toEqual(['✓1–7', '▶8'])
+  expect(labels(foldPills(items(10, 7), 8, 1))).toEqual(['✔1–7', '▶8'])
 })
 
 test('foldPills: one done pill never folds, and a finished plan folds to one pill', async () => {
-  expect(labels(foldPills(items(3, 1), 2, 12))).toEqual(['✓1', '▶2', '3'])
-  expect(labels(foldPills(items(3, 1), 2, 9))).toEqual(['✓1', '▶2'])
-  expect(labels(foldPills(items(6, 6), null, 8))).toEqual(['✓1–6'])
-  expect(labels(foldPills(items(3, 3), null, 100))).toEqual(['✓1', '✓2', '✓3'])
+  expect(labels(foldPills(items(3, 1), 2, 12))).toEqual(['✔1', '▶2', '3'])
+  expect(labels(foldPills(items(3, 1), 2, 9))).toEqual(['✔1', '▶2'])
+  expect(labels(foldPills(items(6, 6), null, 8))).toEqual(['✔1–6'])
+  expect(labels(foldPills(items(3, 3), null, 100))).toEqual(['✔1', '✔2', '✔3'])
 })
 
 test('foldPills: only the leading run of done tasks folds', async () => {
@@ -72,7 +72,7 @@ test('foldPills: only the leading run of done tasks folds', async () => {
     { n: 3, done: false },
     { n: 4, done: true },
   ]
-  expect(labels(foldPills(mixed, 3, 14))).toEqual(['✓1–2', '▶3', '✓4'])
+  expect(labels(foldPills(mixed, 3, 14))).toEqual(['✔1–2', '▶3', '✔4'])
 })
 
 test('foldPills: an empty plan is no pills', async () => {

@@ -37,6 +37,13 @@ const mountWith = async ($: never, on: never, d: BandData, p: never = props()) =
 type Ui = { find: (q: object) => Promise<unknown>; unmount: () => Promise<void>; drawn: () => Promise<Node> }
 type Node = { type: string; props?: Record<string, unknown>; children?: (Node | string)[] }
 
+// A Box (any child depth) whose props match every entry of `props`.
+const hasBox = (node: Node | string, props: Record<string, unknown>): boolean => {
+  if (typeof node === 'string') return false
+  if (node.type === 'Box' && Object.entries(props).every(([k, v]) => node.props?.[k] === v)) return true
+  return (node.children ?? []).some(c => hasBox(c, props))
+}
+
 // `find` matches on text and key only, so colours are read off the drawn tree: a Text whose own text matches
 // and whose props match every entry of `props`.
 const hasText = (node: Node | string, text: RegExp, props: Record<string, unknown>): boolean => {
@@ -48,15 +55,37 @@ const hasText = (node: Node | string, text: RegExp, props: Record<string, unknow
 
 test('line 1: SPINE, plan name, one numbered pill per task, done/total, percent and the memory gauge', async ($, on) => {
   const ui = (await mountWith($ as never, on as never, data())) as Ui
-  for (const text of [/◆ SPINE/, /Demo plan/, /✓1/, /✓2/, /✓3/, /▶4/, /3\/4/, /75%/, /memory/, /7%/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
+  for (const text of [/◆ SPINE/, /Demo plan/, /✔1/, /✔2/, /✔3/, /▶4/, /3\/4/, /75%/, /memory/, /7%/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
   await ui.unmount()
 })
 
-test('pills carry a background colour: done green, current amber, upcoming grey', async ($, on) => {
+test('pills use the preview hex colours: done light-on-dark-green, current dark-on-amber bold, upcoming grey', async ($, on) => {
   const ui = (await mountWith($ as never, on as never, data({ prog: prog(5, 2) }))) as Ui
-  expect(await ui.find({ type: 'Text', text: /✓1/, backgroundColor: 'success' })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /▶3/, backgroundColor: 'warning' })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /\b4\b/, backgroundColor: 'inactive' })).toBeDefined()
+  const tree = await ui.drawn()
+  expect(hasText(tree, /✔1/, { backgroundColor: '#0e6b0a', color: '#e9ffe6' })).toBe(true)
+  expect(hasText(tree, /▶3/, { backgroundColor: '#c19c00', color: '#0c0c0c', bold: true })).toBe(true)
+  expect(hasText(tree, / 4 /, { backgroundColor: '#262626', color: '#9a9a9a' })).toBe(true)
+  expect(hasText(tree, /✔1/, { backgroundColor: 'error' })).toBe(false)
+  await ui.unmount()
+})
+
+test('SPINE is blue bold, the percent green bold, the card border and NOW line amber', async ($, on) => {
+  const ui = (await mountWith($ as never, on as never, data())) as Ui
+  const tree = await ui.drawn()
+  expect(hasText(tree, /◆ SPINE/, { color: '#3b78ff', bold: true })).toBe(true)
+  expect(hasText(tree, /75%/, { color: '#16c60c', bold: true })).toBe(true)
+  expect(hasText(tree, /▶ NOW/, { color: '#e5a50a', bold: true })).toBe(true)
+  expect(hasBox(tree, { borderColor: '#c19c00' })).toBe(true)
+  await ui.unmount()
+})
+
+test('memory gauge: violet filled and faint empty solid blocks, white percent', async ($, on) => {
+  const ui = (await mountWith($ as never, on as never, data({ ctx: { percent: 41, est: false, hint: false } }))) as Ui
+  const tree = await ui.drawn()
+  expect(hasText(tree, /^█{4}$/, { color: '#8a7cff' })).toBe(true)
+  expect(hasText(tree, /^█{6}$/, { color: '#2c2c2c' })).toBe(true)
+  expect(hasText(tree, /41%/, { color: '#f2f2f2' })).toBe(true)
+  expect(JSON.stringify(tree)).not.toContain('░')
   await ui.unmount()
 })
 
@@ -101,17 +130,18 @@ test('stress: 10 tasks, 20 agents draw 3 rows and one grouped line', async ($, o
 
 test('a narrow card folds the oldest done pills into one', async ($, on) => {
   const ui = (await mountWith($ as never, on as never, data({ prog: prog(10, 7), planName: '2026-12-07-billing-service.md' }), props({ bodyColumns: 70 }))) as Ui
-  expect(await ui.find({ type: 'Text', text: /✓1–\d/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /✔1–\d/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /▶8/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('memory at 70 percent is amber with the compact hint', async ($, on) => {
+test('memory at 70 percent: filled cells and text turn amber, with the compact hint', async ($, on) => {
   const ui = (await mountWith($ as never, on as never, data({ ctx: { percent: 72, est: false, hint: true } }))) as Ui
   const tree = await ui.drawn()
-  expect(hasText(tree, /72%/, { color: 'warning' })).toBe(true)
-  expect(hasText(tree, /memory/, { color: 'warning' })).toBe(false)
-  expect(await ui.find({ type: 'Text', text: /— \/compact soon/ })).toBeDefined()
+  expect(hasText(tree, /^█{7}$/, { color: '#e5a50a' })).toBe(true)
+  expect(hasText(tree, /72%/, { color: '#e5a50a' })).toBe(true)
+  expect(hasText(tree, /— \/compact soon/, { color: '#e5a50a' })).toBe(true)
+  expect(hasText(tree, /^█{7}$/, { color: '#8a7cff' })).toBe(false)
   await ui.unmount()
 })
 
@@ -136,7 +166,7 @@ test('under 60 columns it is the one-line form', async ($, on) => {
 
 test('all tasks done: a green all-done card', async ($, on) => {
   const ui = (await mountWith($ as never, on as never, data({ prog: prog(3, 3) }))) as Ui
-  expect(await ui.find({ type: 'Text', text: /✓ all tasks done/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /✔ all tasks done/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /NOW/ })).toBeUndefined()
   await ui.unmount()
 })
@@ -145,6 +175,6 @@ test('ascii bar mode swaps the pill and card glyphs', async ($, on) => {
   const ui = (await mountWith($ as never, on as never, data({ g: pickGlyphs(true) }))) as Ui
   expect(await ui.find({ type: 'Text', text: /\+1/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: />4/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /✓|▶/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /✔|▶/ })).toBeUndefined()
   await ui.unmount()
 })

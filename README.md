@@ -187,8 +187,10 @@ which the Assert Gate hashes.) There is no slash command to show or hide it.
   `bar: ascii` in `.spine/display.md` (`# - >`). Values: `auto | blocks | ascii`; `auto` is blocks.
   A mod cannot detect the terminal: `$.env.get("WT_SESSION")` returns `undefined` even in Windows
   Terminal, so there is no automatic fallback.
-- Colours are theme keys and follow your theme, and every state also has a glyph or text marker. Pills use a
-  text background colour (`backgroundColor`), which the 2.1.302 mod API supports.
+- Colours are fixed hex values (`hooks/display/palette.ts`), tuned for a dark terminal. The mod API cannot
+  tell a light theme from a dark one, so there is no light variant. Every state also has a glyph or text
+  marker, and pills use a text background colour (`backgroundColor`), which 2.1.302 supports. The pill tick
+  is `✔` (U+2714); `✓` (U+2713) drew as a square-root sign in Cascadia.
 - Tested on Claude Code 2.1.302: the mod loads next to Spine's gates and start-up hook, and
   `claude plugin test` passes. Older versions are untested, and so is what they do with the
   `modules` entry.

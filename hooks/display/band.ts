@@ -1,5 +1,9 @@
 // Pure model of the band: pill folding, agent grouping and the layout choice. No engine calls, so it is unit-tested directly.
 import type { Row } from './model'
+import { PAL } from './palette'
+
+// The tick drawn in pills. U+2713 (✓) shows as a square-root sign in Cascadia, so the heavy check mark is used.
+export const TICK = '✔'
 
 export type Item = { n: number; done: boolean }
 export type Pill = { label: string; state: 'done' | 'now' | 'next' }
@@ -33,18 +37,18 @@ const width = (label: string) => [...label].length + 2
 const total = (pills: readonly Pill[]) => pills.reduce((sum, p) => sum + width(p.label), 0)
 
 function pillOf(item: Item, activeN: number | null): Pill {
-  if (item.done) return { label: `✓${item.n}`, state: 'done' }
+  if (item.done) return { label: `${TICK}${item.n}`, state: 'done' }
   return item.n === activeN ? { label: `▶${item.n}`, state: 'now' } : { label: String(item.n), state: 'next' }
 }
 
-// One pill per task. Too wide: the oldest done pills fold into one `✓a–b`, as few as fit; still too wide:
+// One pill per task. Too wide: the oldest done pills fold into one `✔a–b`, as few as fit; still too wide:
 // the tail after the current task becomes `+N`. The current pill is never dropped.
 export function foldPills(items: readonly Item[], activeN: number | null, budget: number): Pill[] {
   const all = items.map(i => pillOf(i, activeN))
   if (total(all) <= budget) return all
   let lead = 0
   while (lead < items.length && items[lead]?.done) lead++
-  const folded = (k: number): Pill[] => [{ label: `✓${items[0]?.n}–${items[k - 1]?.n}`, state: 'done' as const }, ...all.slice(k)]
+  const folded = (k: number): Pill[] => [{ label: `${TICK}${items[0]?.n}–${items[k - 1]?.n}`, state: 'done' as const }, ...all.slice(k)]
   for (let k = 2; k <= lead; k++) if (total(folded(k)) <= budget) return folded(k)
   const base = lead >= 2 ? folded(lead) : all
   const at = base.findIndex(p => p.state === 'now')
@@ -94,10 +98,10 @@ export function memGauge(percent: number): { filled: number; cells: number; isHo
 }
 
 const TYPE_COLORS: Record<string, string> = {
-  'spine-implementer': 'warning',
-  'spine-task-reviewer': 'suggestion',
-  'spine-final-reviewer': 'merged',
-  'spine-fix': 'error',
+  'spine-implementer': PAL.amber,
+  'spine-task-reviewer': PAL.cyan,
+  'spine-final-reviewer': PAL.pink,
+  'spine-fix': PAL.red,
 }
 
 export const typeColor = (type: string): string => TYPE_COLORS[type] ?? 'text'

@@ -108,7 +108,7 @@ export function formatElapsed(ms: number): string {
 export function pickGlyphs(ascii: boolean): Glyphs {
   return ascii
     ? { full: '#', empty: '-', active: '>', done: '+', run: '*' }
-    : { full: '█', empty: '░', active: '▶', done: '✓', run: '●' }
+    : { full: '█', empty: '░', active: '▶', done: '✔', run: '●' }
 }
 
 export function bar(done: number, total: number, width: number, g: Glyphs): string {
