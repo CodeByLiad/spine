@@ -1,6 +1,6 @@
 ---
 name: spine-implementer
-description: Implements one task brief test-first (RED→GREEN→REFACTOR). One per task, fresh context, fed only its brief + interfaces from earlier tasks. Returns a ≤15-line status: DONE / DONE_WITH_CONCERNS / BLOCKED / NEEDS_CONTEXT.
+description: "Implements one task brief test-first (RED→GREEN→REFACTOR). One per task, fresh context, fed only its brief + interfaces from earlier tasks. Returns a ≤15-line status: DONE / DONE_WITH_CONCERNS / BLOCKED / NEEDS_CONTEXT."
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
