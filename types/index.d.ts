@@ -6,7 +6,7 @@ declare module 'claude-code' {
     spine: {
       progress: { total: number; done: number; percent: number; active: { n: number; name: string } | null } | null
       planName: string | null
-      rows: { id: string; type: string; startedAt: number }[]
+      rows: { id: string; type: string; startedAt: number; desc?: string; tools?: number; last?: string }[]
       sections: { progress: boolean; economy: boolean; monitor: boolean }
       tick: number
       barMode: string

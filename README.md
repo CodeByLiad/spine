@@ -136,6 +136,14 @@ when there is nothing to show, and collapses to one line in a narrow window.
   Background subagents keep their row until they finish.
 - There is no "blocked" count. Spine records no blocked state.
 
+### Agent monitor
+
+An `AGENTS n running` header over one row per running subagent: type, its task description (the
+`description` of the spawn), tool calls made so far with the last tool's name, and elapsed time.
+It reads only what the engine already reports (`agent.spawn`, the agent's own `tool.call`s and
+`turn.complete`). Hide it with `monitor: off` in `.spine/display.md`; `progress: off` no longer hides
+agent rows. Tool counts cover tool calls the engine attributes to that agent.
+
 ### Token economy
 
 One extra row in the band: `ECONOMY context 42%  cache 4:12 est.`.

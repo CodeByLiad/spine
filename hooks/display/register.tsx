@@ -15,6 +15,7 @@ import {
   type BarMode,
   addRow,
   bar,
+  clip,
   computeProgress,
   formatElapsed,
   glyphsFor,
@@ -23,6 +24,7 @@ import {
   parseDisplay,
   planLayout,
   removeRow,
+  touchRow,
 } from './model'
 
 const PLANS_DIR = 'docs/spine/plans'
@@ -147,6 +149,8 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', async ($, e, next) => {
+    const agent = (e as { agentId?: string }).agentId
+    if (agent !== undefined) await update($, rows, list => (list.some(r => r.id === agent) ? touchRow(list, agent, e.tool) : list))
     const ran = await next(e)
     const path = (e as { file_path?: string }).file_path
     if (WATCHED_TOOLS.has(e.tool) && (path === undefined || WATCHED_PATH.test(path))) await refresh($)
@@ -158,7 +162,7 @@ export const register: Register = on => {
     const id = 'agentId' in spawned ? spawned.agentId : undefined
     if (id) {
       const startedAt = await $.clock.now()
-      await update($, rows, list => addRow(list, { id, type: e.subagentType, startedAt }))
+      await update($, rows, list => addRow(list, { id, type: e.subagentType, startedAt, desc: clip(e.description ?? '', 60) }))
       await wake($)
     }
     return spawned
@@ -204,7 +208,7 @@ export const register: Register = on => {
     if (e.props.hasSurvey) return next(e)
     const show = await read($, sections)
     const prog = show.progress ? await read($, progress) : null
-    const agents = show.progress ? await read($, rows) : []
+    const agents = show.monitor ? await read($, rows) : []
     await read($, tick)
     const now = await $.clock.now()
     const ctx = show.economy ? contextView(await read($, context), await read($, lastTurn)) : null
@@ -214,7 +218,7 @@ export const register: Register = on => {
 
     const { Box, Text } = $.ui.resolve(e)
     const g = glyphsFor((await read($, barMode)) as BarMode)
-    const layout = planLayout({ maxRows: e.props.maxRows, columns: e.props.bodyColumns, hasProg: prog !== null, agents: agents.length, econ: hasEcon })
+    const layout = planLayout({ maxRows: e.props.maxRows, columns: e.props.bodyColumns, hasProg: prog !== null, agents: agents.length, econ: hasEcon, head: agents.length > 0 })
     const shown = agents.slice(0, layout.rows)
     const more = layout.more ? agents.length - shown.length : 0
     const est = ctx?.est ? ' est.' : ''
@@ -266,10 +270,18 @@ export const register: Register = on => {
             {left !== null ? <Text dimColor>{`${ctx ? '  ' : ''}cache ${formatCountdown(left)} est.`}</Text> : null}
           </Box>
         ) : null}
+        {agents.length > 0 ? (
+          <Box key="agents">
+            <Text bold color="suggestion">{'AGENTS '}</Text>
+            <Text dimColor>{`${agents.length} running`}</Text>
+          </Box>
+        ) : null}
         {shown.map(r => (
           <Box key={r.id}>
             <Text color="warning">{`${g.run} `}</Text>
             <Text>{r.type}</Text>
+            {r.desc ? <Text dimColor wrap="truncate-end">{` ${clip(r.desc, Math.max(10, e.props.bodyColumns - 52))}`}</Text> : null}
+            {r.tools ? <Text dimColor>{` ${r.tools} tools${r.last ? ` (${r.last})` : ''}`}</Text> : null}
             <Text dimColor>{` ${formatElapsed(now - r.startedAt)}`}</Text>
           </Box>
         ))}
