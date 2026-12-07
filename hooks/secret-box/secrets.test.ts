@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { guardCommand, isEnvPath, parseEnv, redactDeep, redactText } from './secrets'
+import { REQUEST_SECRET_DESCRIPTION, answerRequest, guardCommand, isEnvPath, parseEnv, redactDeep, redactText } from './secrets'
 
 const ENV = ['# comment', 'API_KEY=abcd1234efgh5678', 'export DB_PASS="p@ss w0rd!!"', "TOKEN='tok_live_998877'", 'EMPTY=', 'SHORT=abc', 'FLAG=true', 'bad line'].join('\n')
 
@@ -102,4 +102,29 @@ test('guardCommand allows normal git work and the .env.example template', async 
 test('guardCommand refuses git add/commit hidden behind command substitution or eval', async () => {
   for (const c of ['git add $(echo .env)', 'git add `echo .env`', 'eval "git add .env"', 'sh -c "git add .env"'])
     expect(guardCommand(c, ctx())).toMatch(/SECRET BOX/)
+})
+
+test('answerRequest hands back a placeholder and tells the user to fill .env, never asks for the value', async () => {
+  const r = answerRequest({ name: 'STRIPE_KEY', reason: 'charge cards' })
+  expect(r.isError).toBe(false)
+  expect(r.text).toContain('[secret:STRIPE_KEY]')
+  expect(r.text).toContain('STRIPE_KEY=')
+  expect(r.text).toMatch(/\.env/)
+  expect(r.text).toMatch(/do not ask/i)
+})
+
+test('answerRequest refuses a bad variable name and ignores a missing reason', async () => {
+  for (const name of ['', 'bad name', 'lower-case', '1ABC', 'A'.repeat(80), 'X;rm', 42, undefined])
+    expect(answerRequest({ name, reason: 'r' }).isError).toBe(true)
+  expect(answerRequest({ name: 'DB_URL' }).isError).toBe(false)
+})
+
+test('the tool description carries the usage rules the removed skill held', async () => {
+  const d = REQUEST_SECRET_DESCRIPTION
+  expect(d).toMatch(/name/i)
+  expect(d).toMatch(/\.env/)
+  expect(d).toContain('[secret:')
+  expect(d).toMatch(/never ask the user to paste/i)
+  expect(d).toMatch(/git add/)
+  expect(d.length).toBeLessThan(2000)
 })

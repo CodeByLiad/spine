@@ -1,6 +1,16 @@
 import type { EngineInterface } from 'claude-code'
 
-import { guardCommand, isEnvPath, parseEnv, redactDeep, redactText, type Secrets } from './secrets'
+import {
+  REQUEST_SECRET_DESCRIPTION,
+  REQUEST_SECRET_NAME,
+  answerRequest,
+  guardCommand,
+  isEnvPath,
+  parseEnv,
+  redactDeep,
+  redactText,
+  type Secrets,
+} from './secrets'
 
 // Fallback secret box: Claude never sees a .env value. The user puts values in .env; Claude gets `[secret:NAME]`.
 // Everything here fails closed: an error withholds the output, drops the prompt, or blocks the call.
@@ -78,6 +88,24 @@ async function guard($: Dollar, e: { tool: string; [k: string]: unknown }): Prom
 // from its own handlers instead of registering a second set.
 export { load as loadSecrets }
 
+const REQUEST_SECRET_TOOL = `mcp__spine__${REQUEST_SECRET_NAME}`
+
+// Declared at session start so the model can call it from the first turn. Nothing here depends on display.md.
+export async function registerSecretTool($: Dollar) {
+  await $.tool.register({
+    name: REQUEST_SECRET_NAME,
+    description: REQUEST_SECRET_DESCRIPTION,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Variable name, UPPER_SNAKE_CASE, e.g. STRIPE_KEY' },
+        reason: { type: 'string', description: 'One line: what it is for' },
+      },
+      required: ['name'],
+    },
+  })
+}
+
 export async function submitPrompt<E extends { text: string }, R>($: Dollar, e: E, next: (e: E) => Promise<R>): Promise<R> {
   await load($)
   const text = redactText(e.text, own.secrets)
@@ -91,6 +119,10 @@ export async function callTool<E extends { tool: string }, R>($: Dollar, e: E, n
   await load($)
   const reason = await guard($, e as never)
   if (reason !== null) return { deny: reason }
+  if (e.tool === REQUEST_SECRET_TOOL) {
+    const answer = answerRequest(e as never)
+    return (answer.isError ? { result: answer.text, isError: true } : { result: answer.text }) as R
+  }
   return redactDeep(await next(e), own.secrets) as R
 }
 

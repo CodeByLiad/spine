@@ -192,9 +192,11 @@ which the Assert Gate hashes.) There is no slash command to show or hide it.
 ## Secret box
 
 A fallback, not a masked input box: Claude never sees a `.env` value, and Spine blocks the ways one could leak.
-Claude asks you for a variable **name**; you put the value in `.env` yourself; Claude gets the placeholder
-`[secret:NAME]` and writes code that reads the variable. The working rule is `skills/secret-box`.
-It runs inside the display module (`hooks.json` allows one module per plugin) and has no off switch.
+Claude calls the `request_secret` tool with a variable **name** and a reason; you put the value in `.env`
+yourself; Claude gets the placeholder `[secret:NAME]` and writes code that reads the variable. The usage
+rules are in that tool's description (no skill). It runs inside the display module (`hooks.json` allows one
+module per plugin) but is independent of `.spine/display.md`: turning every display section off does not
+switch it off, and it has no off switch.
 
 - **Redacts tool output and your prompts.** Every value in `.env` and `.env.*` (not `.example`,
   `.sample`, `.template`) of 6+ characters becomes `[secret:NAME]`. Well-known token shapes are

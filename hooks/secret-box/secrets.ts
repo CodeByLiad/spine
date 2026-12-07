@@ -117,3 +117,33 @@ export function guardCommand(command: string, ctx: { envExists: boolean; isIgnor
   }
   return null
 }
+
+export const REQUEST_SECRET_NAME = 'request_secret'
+
+// What the model reads about the tool: the whole usage rule lives here, so no skill is needed.
+export const REQUEST_SECRET_DESCRIPTION =
+  'Ask for a secret (API key, token, password) the code needs, WITHOUT seeing its value. ' +
+  'Call with `name` (an UPPER_SNAKE variable name such as STRIPE_KEY) and `reason` (one line). ' +
+  'The user then puts NAME=value in their .env file themselves; you get the placeholder [secret:NAME]. ' +
+  'Never ask the user to paste a secret into the chat, and never write or read .env yourself (Read, Write and Edit on it are blocked). ' +
+  'In code read the variable (process.env.NAME, os.environ["NAME"]); in text refer to [secret:NAME]. ' +
+  'Output showing [secret:...] means a value was hidden on purpose: do not try to recover it. ' +
+  'Keep .env out of git: make sure .gitignore covers it, ship a .env.example with names only, stage files by name ' +
+  '(git add .env, git add ., git add -A and git commit -a are blocked while an un-ignored .env exists). ' +
+  'If a block fires, fix the cause (ignore the file, unstage it); do not work around it. ' +
+  'If the user pasted a real secret anyway, say so once and tell them to rotate it.'
+
+const VAR_NAME = /^[A-Z][A-Z0-9_]{1,63}$/
+
+export function answerRequest(input: { name?: unknown; reason?: unknown }): { isError: boolean; text: string } {
+  const name = input.name
+  if (typeof name !== 'string' || !VAR_NAME.test(name)) {
+    return { isError: true, text: 'request_secret needs `name` as an UPPER_SNAKE_CASE variable name, for example STRIPE_KEY.' }
+  }
+  return {
+    isError: false,
+    text:
+      `Secret ${name} requested. Do not ask the user to paste it. Tell them to add the line \`${name}=<value>\` to their .env file ` +
+      `(and make sure .gitignore covers .env). Use the placeholder [secret:${name}] in text and read the variable from the environment in code.`,
+  }
+}

@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { callTool, loadSecrets, promptFailure, submitPrompt, toolFailure } from '../secret-box/register'
+import { callTool, loadSecrets, promptFailure, registerSecretTool, submitPrompt, toolFailure } from '../secret-box/register'
 import {
   type ContextReading,
   type LastTurn,
@@ -135,6 +135,7 @@ async function reconcile($: Dollar) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await loadSecrets($)
+    await registerSecretTool($).catch(() => undefined)
     await refresh($)
     return next(e)
   }).catch(($, e, next) => next(e))
